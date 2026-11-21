@@ -1,0 +1,622 @@
+<meta charset="utf-8">
+<title>Navy Half in 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: full-height split, 3D city left, tabbed race panel right (Race / Goal / Ghost run); stacks on phones */
+:root {
+  --bg:#eef1f4; --panel:#ffffff; --ink:#15212e; --muted:#5f6d7c; --line:#dbe1e8; --soft:#f2f5f8;
+  --route:#1d7a86; --navy:#2b4a75; --goal:#e2522f; --prev:#7b4fc9; --a:#1f7a4d; --b:#1d7a86; --c:#b0662a;
+  --fast:#1a9e6a; --mid:#d9b23a; --slow:#d9612a; --ok:#1a8a5c; --warn:#b4541f;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif; --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg:#0c1218; --panel:#131b23; --ink:#e4ebf2; --muted:#8e9cab; --line:#26323e; --soft:#18222c;
+  --route:#43c3cf; --navy:#8fb1e0; --goal:#ff7a52; --prev:#b495f0; --a:#4fc28a; --b:#43c3cf; --c:#e3995c;
+  --fast:#3fd08f; --mid:#e6c14d; --slow:#ff8a4c; --ok:#4fc28a; --warn:#ff9a5c; color-scheme:dark } }
+:root[data-theme="dark"] {
+  --bg:#0c1218; --panel:#131b23; --ink:#e4ebf2; --muted:#8e9cab; --line:#26323e; --soft:#18222c;
+  --route:#43c3cf; --navy:#8fb1e0; --goal:#ff7a52; --prev:#b495f0; --a:#4fc28a; --b:#43c3cf; --c:#e3995c;
+  --fast:#3fd08f; --mid:#e6c14d; --slow:#ff8a4c; --ok:#4fc28a; --warn:#ff9a5c; color-scheme:dark }
+
+html,body { height:100% }
+body { background:var(--bg); color:var(--ink); font-family:var(--body); font-size:13px; line-height:1.4; overflow:hidden }
+.app { height:100%; display:grid; grid-template-columns:minmax(0,1fr) 380px }
+.stage { position:relative; min-width:0; min-height:0; overflow:hidden; background:var(--bg) }
+#gl { position:absolute; inset:0; display:block; width:100%; height:100% }
+#labels { position:absolute; inset:0; pointer-events:none; overflow:hidden }
+.lab { position:absolute; transform:translate(-50%,-100%); white-space:nowrap; font-size:11px; font-weight:600; color:#1b2733; text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff }
+.night .lab { color:#dfe7ef; text-shadow:0 0 3px #000,0 0 3px #000,0 0 4px #000 }
+.km { position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer; white-space:nowrap; font-family:var(--display); font-weight:700; font-size:13px; line-height:1;
+  background:var(--panel); color:var(--ink); border:1.5px solid var(--route); border-radius:4px; padding:2px 5px 1px; font-variant-numeric:tabular-nums }
+.km.sel { background:var(--route); color:var(--panel) } .km.flag { border-color:var(--goal) }
+.tag { position:absolute; transform:translate(-50%,-100%); white-space:nowrap; font-size:10.5px; font-weight:700; color:#fff; background:var(--k); border-radius:3px; padding:1px 5px }
+.overlay { position:absolute; left:max(12px, env(safe-area-inset-left,0px)); top:12px; display:grid; gap:3px; pointer-events:none }
+.overlay h1 { font-family:var(--display); font-size:26px; font-weight:700; margin:0; line-height:1; color:#14202d; text-shadow:0 0 8px rgba(255,255,255,.8) }
+.overlay p { margin:0; color:#2b3a4a; font-size:12px; text-shadow:0 0 6px rgba(255,255,255,.9) }
+.night .overlay h1 { color:#eef3f8; text-shadow:0 0 8px #000 } .night .overlay p { color:#b8c4d0; text-shadow:0 0 6px #000 }
+.views { position:absolute; right:12px; top:12px; display:flex; gap:6px }
+.btn { font:inherit; font-size:12px; font-weight:600; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer }
+.btn:hover { border-color:var(--route) } .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--route); outline-offset:1px }
+.btn.primary { background:var(--goal); border-color:var(--goal); color:#fff }
+.btn:disabled { opacity:.55; cursor:default }
+.hint { position:absolute; left:12px; bottom:10px; font-size:11px; color:#2b3a4a; text-shadow:0 0 6px rgba(255,255,255,.9) }
+.night .hint { color:#aab6c2; text-shadow:0 0 6px #000 }
+
+aside { background:var(--panel); border-left:1px solid var(--line); display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; overflow:hidden }
+.tabs { display:grid; grid-template-columns:repeat(3,1fr); border-bottom:1px solid var(--line) }
+.tabs button { font:inherit; font-weight:600; font-size:13px; background:none; border:none; border-bottom:2.5px solid transparent; color:var(--muted); padding:11px 6px 9px; cursor:pointer }
+.tabs button[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--goal) }
+.pane { overflow:auto; min-height:0 }
+.sec { padding:12px 14px; border-bottom:1px solid var(--line); display:grid; gap:9px }
+.eyebrow { font-size:10.5px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); font-weight:600 }
+.big { font-family:var(--display); font-size:34px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums }
+.row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.stat b { display:block; font-family:var(--display); font-size:20px; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums }
+.stat span { font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em }
+input[type=range] { width:100%; accent-color:var(--goal) }
+input[type=text], select, textarea { font:inherit; font-size:13px; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 8px; min-width:0 }
+textarea { width:100%; min-height:84px; resize:vertical; font-size:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace }
+label.f { display:grid; gap:4px; font-size:11.5px; color:var(--muted); font-weight:600 }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.board { display:grid; gap:4px }
+.brow { display:grid; grid-template-columns:14px minmax(0,1fr) auto auto; gap:8px; align-items:center; font-size:12.5px; font-variant-numeric:tabular-nums }
+.brow input { margin:0 } .brow .n { display:flex; align-items:center; gap:6px; min-width:0 } .brow .n span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.brow .g { color:var(--muted); font-size:11.5px; text-align:right; min-width:92px }
+.dot { width:10px; height:10px; border-radius:50%; background:var(--k); display:inline-block; flex:none }
+.legend { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--muted) }
+.legend i { flex:1; height:6px; border-radius:3px; background:linear-gradient(90deg,var(--fast),var(--mid),var(--slow)) }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+th { position:sticky; top:0; z-index:1; background:var(--panel); text-align:right; font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line) }
+td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--soft); vertical-align:top }
+th:first-child,td:first-child,th.l,td.l { text-align:left }
+td.road { text-align:left; color:var(--muted); font-size:11.5px; white-space:normal; line-height:1.25 }
+#kmList tr { cursor:pointer } #kmList tr:hover td { background:var(--soft) }
+tr.sel td { background:var(--soft) } tr.sel td:first-child { box-shadow:inset 3px 0 0 var(--route) }
+tr.now td:first-child { color:var(--goal); font-weight:700 }
+.kmn { font-family:var(--display); font-weight:700; font-size:15px }
+.pos { color:var(--ok) } .neg { color:var(--warn) }
+.note { font-size:11.5px; color:var(--muted) }
+.msg { font-size:12px; padding:8px 10px; border-radius:6px; background:var(--soft) }
+.msg.err { color:var(--warn) } .msg.ok { color:var(--ok) }
+.pace-in { width:58px; text-align:right; padding:3px 6px; font-variant-numeric:tabular-nums }
+.goal-sum { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.or { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em }
+.or::before,.or::after { content:""; flex:1; height:1px; background:var(--line) }
+input[type=file] { font-size:12px; max-width:100% }
+
+@media (max-width: 860px) {
+  body { overflow:auto }
+  .app { grid-template-columns:minmax(0,1fr); grid-template-rows:60vh auto; height:auto }
+  .stage { height:60vh }
+  aside { border-left:none; border-top:1px solid var(--line); overflow:visible }
+  .pane { overflow:visible }
+  .overlay h1 { font-size:22px }
+  .views { top:auto; bottom:10px; right:12px } .hint { display:none }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior:auto } }
+</style>
+
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="gl"></canvas>
+    <div id="labels"></div>
+    <div class="overlay">
+      <h1>Navy Half in 3D</h1>
+      <p>IndianOil WNC Navy Half Marathon · Mumbai · course from the 23 Nov 2025 Garmin track</p>
+    </div>
+    <div class="views">
+      <button class="btn" id="vAll" type="button">Whole route</button>
+      <button class="btn" id="vFollow" type="button" aria-pressed="false">Follow</button>
+    </div>
+    <div class="hint">Drag to rotate · right-drag to pan · scroll to zoom · click a km flag to fly there</div>
+  </div>
+
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabRace" aria-selected="true" aria-controls="pRace">Race</button>
+      <button role="tab" id="tabGoal" aria-selected="false" aria-controls="pGoal">Your goal</button>
+      <button role="tab" id="tabGhost" aria-selected="false" aria-controls="pGhost">Ghost run</button>
+    </div>
+
+    <!-- RACE -->
+    <div class="pane" id="pRace" role="tabpanel">
+      <section class="sec">
+        <div class="row"><div><div class="eyebrow">Race clock</div><div class="big" id="clock">0:00:00</div></div>
+          <button class="btn primary" id="play" type="button" style="font-size:14px;padding:8px 16px">▶ Play</button></div>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Race time">
+        <div class="stats">
+          <div class="stat"><b id="sDist">0.00</b><span id="sWho">km · goal</span></div>
+          <div class="stat"><b id="sPace">–</b><span>Pace /km</span></div>
+          <div class="stat"><b id="sFin">–</b><span>Finish time</span></div>
+        </div>
+        <div class="grid2">
+          <label class="f">Playback speed<select id="speed"><option value="30">30×</option><option value="60" selected>60×</option><option value="120">120×</option><option value="300">300×</option></select></label>
+          <label class="f">Camera follows<select id="followWho"></select></label>
+        </div>
+      </section>
+      <section class="sec">
+        <div class="row"><div class="eyebrow">Runners on course</div><div class="note">Gap is measured against your goal</div></div>
+        <div class="board" id="board"></div>
+      </section>
+      <section class="sec">
+        <div class="legend"><span>4:20</span><i></i><span>5:40 /km</span></div>
+        <div class="note">The route line is coloured by the pace on the Navy 2025 GPS run. Outbound and return run side by side.</div>
+      </section>
+      <table>
+        <thead><tr><th>Km</th><th class="l">Where</th><th>Navy</th><th>Goal</th><th id="thPrev">Ghost</th></tr></thead>
+        <tbody id="kmList"></tbody>
+      </table>
+    </div>
+
+    <!-- GOAL -->
+    <div class="pane" id="pGoal" role="tabpanel" hidden>
+      <section class="sec">
+        <div class="eyebrow">Set your goal</div>
+        <div class="grid2">
+          <label class="f">Finish time (h:mm:ss)<input type="text" id="gTime" inputmode="numeric" autocomplete="off"></label>
+          <label class="f">Average pace (m:ss /km)<input type="text" id="gPace" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div class="grid2">
+          <label class="f">Pacing<select id="gStrat">
+            <option value="even">Even pace</option>
+            <option value="neg">Negative split</option>
+            <option value="course">Follow the course (hills slower)</option>
+            <option value="custom">Custom per km</option></select></label>
+          <label class="f" id="gNegWrap">Second half faster by<select id="gNeg"><option value="1">1%</option><option value="2" selected>2%</option><option value="3">3%</option><option value="4">4%</option></select></label>
+        </div>
+        <div class="row">
+          <div class="note" style="flex:1">Load a preset:</div>
+          <button class="btn" type="button" data-preset="A">Plan A</button><button class="btn" type="button" data-preset="B">Plan B</button><button class="btn" type="button" data-preset="C">Plan C</button>
+        </div>
+        <div class="msg" id="gMsg" hidden></div>
+      </section>
+      <section class="sec">
+        <div class="goal-sum">
+          <div class="stat"><b id="gsFin">–</b><span>Finish</span></div>
+          <div class="stat"><b id="gs10">–</b><span>10 km</span></div>
+          <div class="stat"><b id="gsAvg">–</b><span>Avg /km</span></div>
+        </div>
+        <div class="note">Edit any km pace below. The finish time and average update, and pacing switches to Custom.</div>
+      </section>
+      <table>
+        <thead><tr><th>Km</th><th class="l">Where</th><th>Pace</th><th>Clock</th><th>vs Navy</th></tr></thead>
+        <tbody id="goalList"></tbody>
+      </table>
+    </div>
+
+    <!-- GHOST -->
+    <div class="pane" id="pGhost" role="tabpanel" hidden>
+      <section class="sec">
+        <div class="eyebrow">Race a past run</div>
+        <div class="note">Enter the time from your last race. The ghost runs it on this course next to your goal, and you can fine-tune each km below.</div>
+        <div class="grid2">
+          <label class="f">Race name<input type="text" id="mName" placeholder="Navy Half 2025" autocomplete="off"></label>
+          <label class="f">Finish time (h:mm:ss)<input type="text" id="mTime" placeholder="1:43:13" inputmode="numeric" autocomplete="off"></label>
+        </div>
+        <div class="row" style="align-items:end">
+          <label class="f" style="flex:1">Spread it over the km<select id="mShape"><option value="course">Follow the course (hills slower)</option><option value="even">Even pace</option></select></label>
+          <button class="btn primary" type="button" id="mUse">Use this time</button>
+        </div>
+        <div class="or">or bring in a recorded run</div>
+        <label class="f">Strava activity link<input type="text" id="sLink" placeholder="https://www.strava.com/activities/1234567890" autocomplete="off"></label>
+        <div class="row"><button class="btn primary" type="button" id="sLoad">Read splits from Strava</button><span class="note" id="sNote">Works when this page is open in the Claude desktop app and you are signed in to Strava in its browser.</span></div>
+        <div class="or">or</div>
+        <label class="f">Upload the activity file (GPX, TCX or FIT)<input type="file" id="fIn" accept=".gpx,.tcx,.fit,application/gpx+xml"></label>
+        <div class="note">On Strava: open the activity, then ⋯ › Export GPX. On Garmin Connect: ⚙ › Export Original.</div>
+        <div class="or">or</div>
+        <label class="f">Paste km splits (one per line, m:ss)<textarea id="pIn" placeholder="4:56&#10;4:48&#10;4:48&#10;…"></textarea></label>
+        <div class="row"><button class="btn" type="button" id="pUse">Use pasted splits</button><button class="btn" type="button" id="gClear">Remove ghost</button></div>
+        <div class="msg" id="xMsg" hidden></div>
+      </section>
+      <section class="sec" id="ghostSum" hidden>
+        <div class="eyebrow">Loaded ghost</div>
+        <div class="row"><b id="ghName" style="font-size:14px"></b><span class="note" id="ghMeta"></span></div>
+        <div class="goal-sum">
+          <div class="stat"><b id="ghFin">–</b><span>Finish here</span></div>
+          <div class="stat"><b id="ghAvg">–</b><span>Avg /km</span></div>
+          <div class="stat"><b id="ghVs">–</b><span>vs your goal</span></div>
+        </div>
+        <div class="note">Edit any km pace to match what you actually ran.</div>
+      </section>
+      <table id="prevTable" hidden>
+        <thead><tr><th>Km</th><th class="l">Where</th><th>Pace</th><th>Clock</th><th>vs goal</th></tr></thead>
+        <tbody id="prevList"></tbody>
+      </table>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const G=/*GEO*/null;
+const PRESETS={A:[281,276,276,281,286,271,296,266,281,276,276,281,276,306,271,276,281,286,286,291,281,281],
+  B:[285,280,280,285,290,275,300,270,285,280,280,285,280,310,275,280,285,290,290,295,285,285],
+  C:[298,293,293,298,303,288,313,283,298,293,293,298,293,323,288,293,298,303,303,308,298,298]};
+const LASTK=0.12, NSEG=22, SEGK=[...Array(21)].fill(1).concat([LASTK]), RACEK=21+LASTK;
+const ALIAS={"Gopalrao Deshmukh Marg":"Peddar Road","Khan Abdul Gaffar Khan Marg":"Worli Sea Face","Pandit Madan Mohan Malviya Marg":"Tardeo Road","Lala Lajpatrai Marg":"Lala Lajpatrai Marg (Haji Ali)","Karmaveer Bhaurao Patil Marg (Mayo Road)":"Mayo Road","Hughes Road (N Spatkar Marg)":"Hughes Road","Sardar Vallabhbhai Patel Road":"SVP Road","Maharshi Karve Road":"M.K. Road","Hazarimal Somani Road":"Hazarimal Somani Marg"};
+const NOTE={7:"Kemps Corner–Peddar Rd climb",14:"Peddar Rd climb (return)",10:"Turnaround, Worli Sea Face"};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+const mmss=s=>{if(!isFinite(s))return"–";s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+const hms=s=>{if(!isFinite(s))return"–";s=Math.max(0,Math.round(s));return Math.floor(s/3600)+":"+String(Math.floor(s%3600/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+function parseClock(str,preferHours){const m=String(str).trim().match(/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?$/);if(!m)return NaN;
+  const a=+m[1],b=m[2]!=null?+m[2]:null,c=m[3]!=null?+m[3]:null;
+  if(c!=null){if(b>59||c>59)return NaN;return a*3600+b*60+c}
+  if(b!=null){if(b>59)return NaN;return preferHours?a*3600+b*60:a*60+b}
+  return preferHours?NaN:a*60}
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ================= course & timing ================= */
+const TR=G.track; // [x,z,d,t]
+const TOTAL_T=TR[TR.length-1][3], TOTAL_D=TR[TR.length-1][2];
+const KM_EDGE=[...Array(21)].map((_,i)=>(i+1)*1000).concat([TOTAL_D]);
+const navyKmT=G.km.map(k=>k.t).concat([TOTAL_T]);
+const navySplit=navyKmT.map((t,i)=>t-(i?navyKmT[i-1]:0));
+const navyPace=navySplit.map((s,i)=>s/SEGK[i]);
+function bs(arr,v,key){let lo=0,hi=arr.length-1;while(lo<hi-1){const m=(lo+hi)>>1;(arr[m][key]<=v)?lo=m:hi=m}return lo}
+function atTime(t){const i=bs(TR,t,3),a=TR[i],b=TR[Math.min(i+1,TR.length-1)];const f=b[3]>a[3]?(t-a[3])/(b[3]-a[3]):0;
+  return {x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,d:a[2]+(b[2]-a[2])*f,i}}
+function atDist(d){d=Math.max(0,Math.min(d,TOTAL_D));const i=bs(TR,d,2),a=TR[i],b=TR[Math.min(i+1,TR.length-1)];const f=b[2]>a[2]?(d-a[2])/(b[2]-a[2]):0;
+  return {x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,t:a[3]+(b[3]-a[3])*f,i}}
+const PACE=TR.map((p,i)=>{let a=i,b=i;while(a>0&&p[3]-TR[a][3]<30)a--;while(b<TR.length-1&&TR[b][3]-p[3]<30)b++;const dd=TR[b][2]-TR[a][2];return dd>0?(TR[b][3]-TR[a][3])/dd*1000:300});
+const cumOf=p=>{let s=0;return p.map((x,i)=>s+=x*SEGK[i])};
+
+/* runners: navy uses its GPS clock; others run per-km paces mapped onto the course */
+const RUN={
+  navy:{name:"Navy 2025 (GPS)",col:"--navy",on:true,gps:true},
+  goal:{name:"Your goal",col:"--goal",on:true,pace:PRESETS.B.slice()},
+  prev:{name:"Ghost run",col:"--prev",on:false,pace:null},
+  A:{name:"Plan A",col:"--a",on:false,pace:PRESETS.A},
+  B:{name:"Plan B",col:"--b",on:false,pace:PRESETS.B},
+  C:{name:"Plan C",col:"--c",on:false,pace:PRESETS.C}};
+function cumFor(id){const r=RUN[id];return r.gps?navyKmT:cumOf(r.pace)}
+function finishOf(id){const c=cumFor(id);return c[c.length-1]}
+function distAt(id,T){const r=RUN[id];if(r.gps)return T>=TOTAL_T?TOTAL_D:atTime(T).d;const c=cumOf(r.pace);
+  if(T>=c[NSEG-1])return TOTAL_D;let j=0;while(c[j]<T)j++;const t0=j?c[j-1]:0,d0=j?KM_EDGE[j-1]:0;return d0+(T-t0)/(c[j]-t0)*(KM_EDGE[j]-d0)}
+function timeAt(id,d){const r=RUN[id];if(r.gps)return atDist(d).t;const c=cumOf(r.pace);let j=0;while(j<NSEG-1&&KM_EDGE[j]<d)j++;
+  const d0=j?KM_EDGE[j-1]:0,t0=j?c[j-1]:0;return t0+(d-d0)/(KM_EDGE[j]-d0)*(c[j]-t0)}
+function paceAt(id,T){const r=RUN[id];if(r.gps)return PACE[atTime(T).i];const d=distAt(id,T);let j=0;while(j<NSEG-1&&KM_EDGE[j]<=d)j++;return r.pace[Math.min(j,NSEG-1)]}
+
+/* ================= three.js scene ================= */
+const stage=$("stage"), canvas=$("gl");
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:true})}catch(e){
+  stage.insertAdjacentHTML("beforeend",'<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);background:var(--bg)">This browser could not start 3D graphics (WebGL). The Goal and Ghost run tabs still work. For the map, open the page in Chrome, Edge, Safari or Firefox with hardware acceleration on.</div>')}
+const HAS3D=!!renderer;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,1,5,60000);
+const controls=HAS3D?new THREE.OrbitControls(camera,canvas):{target:new THREE.Vector3(),update(){},addEventListener(){}};
+if(HAS3D){renderer.setPixelRatio(Math.min(devicePixelRatio,2));controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=Math.PI*0.47;controls.minDistance=120;controls.maxDistance=22000}
+const hemi=new THREE.HemisphereLight(0xffffff,0x888888,0.7);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,0.8);sun.position.set(2500,4200,1800);scene.add(sun);
+scene.fog=new THREE.Fog(0xffffff,8000,24000);
+
+/* palettes: day looks like a sunny city map, night like a lit city */
+const PAL={
+ day:{skyTop:"#7fb6e2",skyLow:"#dfeef8",fog:"#d9e8f2",sea:"#2f78a3",seaSpec:"#bfe0f5",land:"#e3ded3",park:"#93c26f",pitch:"#7cbf5a",sand:"#ead8a6",
+  road:"#6e7379",road2:"#b3b5b8",rail:"#8c8177",walls:["#d9d3c7","#cfc8ba","#e4ded3","#c9c4bb","#ddd5c6","#c3c7cb","#e8e3da","#d4cabb"],tower:["#8fa9bd","#9fb5c4","#7f9bb2"],
+  roof:1.1,ao:.7,trees:["#4b8a36","#5c9a41","#3f7b31","#6aa64c","#55913b"],hemiSky:"#eaf5ff",hemiGround:"#8a7f6c",hemiI:.62,sunCol:"#fff0d2",sunI:.9,roadEm:"#000000",night:false},
+ night:{skyTop:"#03060b",skyLow:"#1a2a3d",fog:"#111c29",sea:"#0a1c2b",seaSpec:"#3b5f82",land:"#252d37",park:"#1d3324",pitch:"#1f3a21",sand:"#3b3426",
+  road:"#4d4232",road2:"#2e2c29",rail:"#3a3430",walls:["#2c3542","#333c48","#29313c","#363e48","#2f3844"],tower:["#2b4358","#33506a","#283c50"],
+  roof:1.25,ao:.6,trees:["#1d3a22","#234428","#18311d"],hemiSky:"#7088aa",hemiGround:"#151515",hemiI:.55,sunCol:"#c8d4ff",sunI:.35,roadEm:"#3a2810",night:true}};
+
+function hash(i){let x=Math.imul(i^0x9e3779b9,0x85ebca6b);x^=x>>>13;x=Math.imul(x,0xc2b2ae35);x^=x>>>16;return (x>>>0)/4294967296}
+const MAT={};
+const lam=(n,o={})=>MAT[n]||(MAT[n]=new THREE.MeshLambertMaterial(Object.assign({side:THREE.DoubleSide},o)));
+function shapeFrom(ring,holes){const s=new THREE.Shape(ring.map(p=>new THREE.Vector2(p[0],-p[1])));(holes||[]).forEach(h=>s.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],-p[1])))));return s}
+function flat(shapes,y,m){const g=new THREE.ShapeGeometry(shapes);g.rotateX(-Math.PI/2);const mesh=new THREE.Mesh(g,m);mesh.position.y=y;scene.add(mesh);return mesh}
+
+MAT.sea=new THREE.MeshPhongMaterial({shininess:70});
+const sea=new THREE.Mesh(new THREE.PlaneGeometry(90000,90000),MAT.sea);sea.rotation.x=-Math.PI/2;sea.position.y=-1;scene.add(sea);
+flat(G.land.map(([r,h])=>shapeFrom(r,h)),0,lam("land"));
+const AREA_MAT={park:"park",pitch:"pitch",sand:"sand",water:"sea"};
+["park","pitch","sand","water"].forEach((k,n)=>{const sh=G.areas.filter(a=>a.k===k).map(a=>shapeFrom(a.p));if(sh.length)flat(sh,0.3+n*0.05,k==="water"?MAT.sea:lam(AREA_MAT[k]))});
+
+function ribbonGeo(lines,y,widthOf,offset=0){const pos=[];
+  for(const L of lines){const c=L.c||L,w=widthOf(L);if(c.length<2)continue;
+    const n=c.map((p,i)=>{const a=c[Math.max(i-1,0)],b=c[Math.min(i+1,c.length-1)];const dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;return [-dz/l,dx/l]});
+    for(let i=0;i<c.length-1;i++){const p=c[i],q=c[i+1],np=n[i],nq=n[i+1],h=w/2;
+      const a1=[p[0]+np[0]*(h+offset),p[1]+np[1]*(h+offset)],a2=[p[0]-np[0]*(h-offset),p[1]-np[1]*(h-offset)],b1=[q[0]+nq[0]*(h+offset),q[1]+nq[1]*(h+offset)],b2=[q[0]-nq[0]*(h-offset),q[1]-nq[1]*(h-offset)];
+      pos.push(a1[0],y,a1[1],a2[0],y,a2[1],b1[0],y,b1[1], a2[0],y,a2[1],b2[0],y,b2[1],b1[0],y,b1[1]);}}
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g}
+scene.add(new THREE.Mesh(ribbonGeo(G.roads.filter(r=>r.w<6),0.7,r=>r.w),lam("road2")));
+scene.add(new THREE.Mesh(ribbonGeo(G.roads.filter(r=>r.w>=6&&!r.t),0.9,r=>r.w),lam("road")));
+scene.add(new THREE.Mesh(ribbonGeo(G.rail,0.8,()=>3.2),lam("rail")));
+
+/* buildings: one merged mesh, per-building colour, darker wall bases for depth */
+const BLD=(function(){const pos=[],bi=[],bt=[];
+  G.bld.forEach(([ring,h],k)=>{const n=ring.length;
+    for(let i=0;i<n;i++){const a=ring[i],b=ring[(i+1)%n];
+      pos.push(a[0],0,a[1],b[0],0,b[1],b[0],h,b[1], a[0],0,a[1],b[0],h,b[1],a[0],h,a[1]);bt.push(0,0,1,0,1,1);for(let j=0;j<6;j++)bi.push(k)}
+    const tri=THREE.ShapeUtils.triangulateShape(ring.map(p=>new THREE.Vector2(p[0],p[1])),[]);
+    for(const t of tri)for(const j of t){pos.push(ring[j][0],h,ring[j][1]);bt.push(2);bi.push(k)}});
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));g.computeVertexNormals();
+  MAT.bld=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});scene.add(new THREE.Mesh(g,MAT.bld));
+  return {g,bi:Uint32Array.from(bi),bt:Uint8Array.from(bt)}})();
+
+/* trees scattered through parks and gardens */
+const TREES=(function(){const pts=[];let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const inside=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if(((a[1]>z)!==(b[1]>z))&&(x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0]))c=!c}return c};
+  for(const a of G.areas){if(a.k!=="park")continue;let area=0;for(let i=0,j=a.p.length-1;i<a.p.length;j=i++)area+=(a.p[j][0]+a.p[i][0])*(a.p[j][1]-a.p[i][1]);area=Math.abs(area/2);
+    const want=Math.min(500,Math.floor(area/260));if(!want)continue;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;a.p.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])});
+    let tries=0,got=0;while(got<want&&tries<want*6){tries++;const x=x0+rnd()*(x1-x0),z=z0+rnd()*(z1-z0);if(inside(a.p,x,z)){pts.push([x,z,4+rnd()*5]);got++}}
+    if(pts.length>9000)break}
+  const geo=new THREE.IcosahedronGeometry(1,1);MAT.tree=new THREE.MeshLambertMaterial();
+  const im=new THREE.InstancedMesh(geo,MAT.tree,pts.length);const m=new THREE.Matrix4();
+  pts.forEach((p,i)=>{m.makeScale(p[2],p[2]*1.15,p[2]);m.setPosition(p[0],p[2]*1.1,p[1]);im.setMatrixAt(i,m)});
+  im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(pts.length*3),3);scene.add(im);return im})();
+
+/* route ribbon coloured by Navy pace, kept on the left of travel */
+const routeLine=TR.map(p=>[p[0],p[1]]);
+const OFF=9;
+const nrm=i=>{const a=routeLine[Math.max(i-2,0)],b=routeLine[Math.min(i+2,routeLine.length-1)];const dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;return [-dz/l,dx/l]};
+const offsetPt=i=>{const n=nrm(i);return [-n[0]*OFF,-n[1]*OFF]};
+const ROUTE=(function(){const pos=[];const w=22,y=3.5;
+  for(let i=0;i<routeLine.length-1;i++){const p=routeLine[i],q=routeLine[i+1],np=nrm(i),nq=nrm(i+1),h=w/2,o=-OFF;
+    const a1=[p[0]+np[0]*(h+o),p[1]+np[1]*(h+o)],a2=[p[0]-np[0]*(h-o),p[1]-np[1]*(h-o)],b1=[q[0]+nq[0]*(h+o),q[1]+nq[1]*(h+o)],b2=[q[0]-nq[0]*(h-o),q[1]-nq[1]*(h-o)];
+    pos.push(a1[0],y,a1[1],a2[0],y,a2[1],b1[0],y,b1[1], a2[0],y,a2[1],b2[0],y,b2[1],b1[0],y,b1[1]);}
+  const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute("color",new THREE.Float32BufferAttribute(new Float32Array(pos.length),3));
+  scene.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})));return g})();
+
+/* km poles */
+const poleGeo=new THREE.CylinderGeometry(2.2,2.2,70,8);poleGeo.translate(0,35,0);const capGeo=new THREE.SphereGeometry(7,16,12);
+MAT.pole=new THREE.MeshLambertMaterial();MAT.poleSel=new THREE.MeshLambertMaterial();
+const POLES=G.km.map(k=>{const i=bs(TR,k.t,3);const o=offsetPt(i);const g=new THREE.Group();g.add(new THREE.Mesh(poleGeo,MAT.pole));const cap=new THREE.Mesh(capGeo,MAT.pole);cap.position.y=72;g.add(cap);g.position.set(k.x+o[0],0,k.z+o[1]);scene.add(g);return g});
+
+/* runner markers */
+const ORB={};
+for(const id in RUN){const r=id==="goal"?17:id==="navy"||id==="prev"?14:11;const g=new THREE.Group();
+  const s=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),new THREE.MeshBasicMaterial());s.position.y=r+4;g.add(s);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(r*.25,r*.25,240,8),new THREE.MeshBasicMaterial({transparent:true,opacity:.4}));beam.position.y=120;g.add(beam);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(r*1.3,r*1.9,32),new THREE.MeshBasicMaterial({transparent:true,opacity:.5,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=3.5;g.add(ring);
+  scene.add(g);ORB[id]=g}
+
+/* ================= theme ================= */
+let PALNOW=null;
+function isDark(){const t=document.documentElement.getAttribute("data-theme");return t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches}
+function skyTex(top,low){const c=document.createElement("canvas");c.width=2;c.height=256;const x=c.getContext("2d");const g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,top);g.addColorStop(.75,low);g.addColorStop(1,low);x.fillStyle=g;x.fillRect(0,0,2,256);const t=new THREE.CanvasTexture(c);return t}
+function applyTheme(){const P=PALNOW=isDark()?PAL.night:PAL.day;const C=v=>new THREE.Color(v);
+  stage.classList.toggle("night",P.night);
+  if(scene.background&&scene.background.dispose)scene.background.dispose();scene.background=skyTex(P.skyTop,P.skyLow);scene.fog.color=C(P.fog);
+  MAT.sea.color=C(P.sea);MAT.sea.specular=C(P.seaSpec);
+  ["land","park","pitch","sand","road","road2","rail"].forEach(k=>MAT[k]&&MAT[k].color.copy(C(P[k])));
+  MAT.road.emissive=C(P.roadEm);MAT.road2.emissive=C(P.roadEm).multiplyScalar(.5);
+  hemi.color=C(P.hemiSky);hemi.groundColor=C(P.hemiGround);hemi.intensity=P.hemiI;sun.color=C(P.sunCol);sun.intensity=P.sunI;
+  const col=BLD.g.getAttribute("color").array,pos=BLD.g.getAttribute("position").array,tmp=new THREE.Color(),wall=new THREE.Color();
+  for(let v=0;v<BLD.bi.length;v++){const k=BLD.bi[v],h=G.bld[k][1],r=hash(k);
+    wall.set(h>45?P.tower[Math.floor(r*P.tower.length)]:P.walls[Math.floor(r*P.walls.length)]);
+    const t=BLD.bt[v];tmp.copy(wall);if(t===0)tmp.multiplyScalar(P.ao);else if(t===2)tmp.multiplyScalar(P.roof);
+    col[v*3]=Math.min(1,tmp.r);col[v*3+1]=Math.min(1,tmp.g);col[v*3+2]=Math.min(1,tmp.b)}
+  BLD.g.getAttribute("color").needsUpdate=true;
+  for(let i=0;i<TREES.count;i++){tmp.set(P.trees[Math.floor(hash(i+99)*P.trees.length)]);TREES.instanceColor.setXYZ(i,tmp.r,tmp.g,tmp.b)}TREES.instanceColor.needsUpdate=true;
+  const fast=C(css("--fast")),mid=C(css("--mid")),slow=C(css("--slow")),ca=ROUTE.getAttribute("color").array;
+  for(let i=0;i<routeLine.length-1;i++){const v=Math.min(1,Math.max(0,(PACE[i]-260)/80));tmp.copy(v<.5?fast:mid).lerp(v<.5?mid:slow,v<.5?v*2:(v-.5)*2);
+    for(let k=0;k<6;k++){ca[(i*6+k)*3]=tmp.r;ca[(i*6+k)*3+1]=tmp.g;ca[(i*6+k)*3+2]=tmp.b}}ROUTE.getAttribute("color").needsUpdate=true;
+  MAT.pole.color=C(css("--route"));MAT.poleSel.color=C(css("--goal"));
+  for(const id in RUN){const c=C(css(RUN[id].col));ORB[id].children.forEach(m=>m.material.color.copy(c))}
+  dirty=true}
+let dirty=true;
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+
+/* ================= labels ================= */
+const LBL=$("labels");const LABELS=[];
+function addLabel(x,z,y,html,cls,onclick,style){const el=document.createElement("div");el.className=cls;el.innerHTML=html;if(style)el.setAttribute("style",style);LBL.appendChild(el);if(onclick)el.addEventListener("click",onclick);const L={v:new THREE.Vector3(x,y,z),el,cls};LABELS.push(L);return L}
+G.areas.filter(a=>a.n).forEach(a=>{let sx=0,sz=0;a.p.forEach(p=>{sx+=p[0];sz+=p[1]});addLabel(sx/a.p.length,sz/a.p.length,12,a.n,"lab")});
+addLabel(TR[0][0],TR[0][1],120,"Start & finish · Cross Maidan","lab");
+const far=TR.reduce((m,p)=>p[1]<m[1]?p:m);addLabel(far[0],far[1],120,"Turnaround · Worli Sea Face","lab");
+const KMEL=[];G.km.forEach((k,i)=>{if(k.k>10&&k.k<21){KMEL[i]=KMEL[20-k.k];return}
+  const pair=k.k<=10?21-k.k:null;KMEL[i]=addLabel(POLES[i].position.x,POLES[i].position.z,86,pair?`${k.k} · ${pair}`:k.k,"km"+(NOTE[k.k]||(pair&&NOTE[pair])?" flag":""),()=>select(i)).el});
+const TAGS={};for(const id in RUN)TAGS[id]=addLabel(0,0,48,RUN[id].name.replace(/ \(GPS\)/,""),"tag",null,`--k:var(${RUN[id].col})`);
+
+/* ================= tabs ================= */
+const TABS=[["tabRace","pRace"],["tabGoal","pGoal"],["tabGhost","pGhost"]];
+TABS.forEach(([t,p])=>$(t).addEventListener("click",()=>{TABS.forEach(([t2,p2])=>{$(t2).setAttribute("aria-selected",t2===t);$(p2).hidden=t2!==t});store.set("nh3d.tab",t)}));
+const savedTab=store.get("nh3d.tab");if(savedTab&&$(savedTab))$(savedTab).click();
+
+/* ================= race tab ================= */
+const roadName=i=>i<21?(ALIAS[G.km[i].road]||G.km[i].road||""):"Finish";
+function renderKmList(){const g=RUN.goal.pace,pv=RUN.prev.pace;$("thPrev").textContent=pv?"Ghost":"";
+  $("kmList").innerHTML=navySplit.map((s,i)=>{const gs=g[i]*SEGK[i],d=gs-s;
+    return `<tr data-i="${i}"><td class="kmn">${i<21?i+1:"21.1"}</td><td class="road">${roadName(i)}${NOTE[i+1]&&i<21?`<br><span style="color:var(--goal)">${NOTE[i+1]}</span>`:""}</td><td>${mmss(s)}</td><td><span class="${d<-.5?"pos":d>.5?"neg":""}">${mmss(gs)}</span></td><td>${pv?mmss(pv[i]*SEGK[i]):""}</td></tr>`}).join("")}
+$("kmList").addEventListener("click",e=>{const tr=e.target.closest("tr");if(tr)select(+tr.dataset.i)});
+function renderBoardShell(){$("board").innerHTML=Object.keys(RUN).filter(id=>id!=="prev"||RUN.prev.pace).map(id=>`<label class="brow"><input type="checkbox" data-r="${id}" ${RUN[id].on?"checked":""}>
+  <span class="n"><span class="dot" style="--k:var(${RUN[id].col})"></span><span>${RUN[id].name}</span></span><b id="bd_${id}">0.00 km</b><span class="g" id="bg_${id}"></span></label>`).join("");
+  $("board").querySelectorAll("input").forEach(el=>el.addEventListener("change",()=>{RUN[el.dataset.r].on=el.checked;renderFollow();update()}));
+  renderFollow()}
+function renderFollow(){const sel=$("followWho"),cur=sel.value||"goal";sel.innerHTML=Object.keys(RUN).filter(id=>RUN[id].on&&(id!=="prev"||RUN.prev.pace)).map(id=>`<option value="${id}">${RUN[id].name}</option>`).join("");
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:(sel.options[0]?.value||"")}
+$("followWho").addEventListener("change",update);
+
+/* ================= goal tab ================= */
+function stratPaces(total,strat){const base=total/RACEK;
+  if(strat==="even")return Array(NSEG).fill(base);
+  if(strat==="neg"){const s=+$("gNeg").value/100;const w=SEGK.map((k,i)=>KM_EDGE[i]<=10560?1+s/2:1-s/2);const sum=w.reduce((a,x,i)=>a+x*SEGK[i],0);return w.map(x=>x*total/sum)}
+  if(strat==="course"){const sum=navyPace.reduce((a,x,i)=>a+x*SEGK[i],0);return navyPace.map(x=>x*total/sum)}
+  return RUN.goal.pace}
+function setGoalFromTotal(total,strat){RUN.goal.pace=stratPaces(total,strat).map(x=>Math.round(x*10)/10);saveGoal();refreshGoal()}
+function saveGoal(){store.set("nh3d.goal",{pace:RUN.goal.pace,strat:$("gStrat").value,neg:$("gNeg").value})}
+function gMsg(t,cls){const m=$("gMsg");m.hidden=!t;m.textContent=t||"";m.className="msg "+(cls||"")}
+function refreshGoal(skipInputs){const p=RUN.goal.pace,c=cumOf(p),fin=c[NSEG-1];
+  if(!skipInputs){$("gTime").value=hms(fin);$("gPace").value=mmss(fin/RACEK)}
+  $("gsFin").textContent=hms(fin);$("gs10").textContent=hms(c[9]);$("gsAvg").textContent=mmss(fin/RACEK);
+  $("gNegWrap").style.visibility=$("gStrat").value==="neg"?"visible":"hidden";
+  $("goalList").innerHTML=p.map((x,i)=>{const d=x*SEGK[i]-navySplit[i];return `<tr><td class="kmn">${i<21?i+1:"21.1"}</td><td class="road">${roadName(i)}</td>
+    <td><input class="pace-in" type="text" data-k="${i}" value="${mmss(x)}" aria-label="Pace for km ${i<21?i+1:"21.1"}"></td><td>${hms(c[i])}</td><td class="${d<-.5?"pos":d>.5?"neg":""}">${d<-.5?"−":d>.5?"+":""}${Math.abs(Math.round(d))}s</td></tr>`}).join("");
+  renderKmList();updateGhostSum();update()}
+$("goalList").addEventListener("change",e=>{const el=e.target.closest("input[data-k]");if(!el)return;const v=parseClock(el.value,false);
+  if(!(v>=120&&v<=1200)){gMsg("Enter a pace between 2:00 and 20:00 per km, like 4:45.","err");el.value=mmss(RUN.goal.pace[+el.dataset.k]);return}
+  gMsg("");RUN.goal.pace[+el.dataset.k]=v;$("gStrat").value="custom";saveGoal();refreshGoal()});
+$("gTime").addEventListener("change",()=>{const t=parseClock($("gTime").value,true);if(!(t>=3600&&t<=6*3600)){gMsg("Enter a finish time between 1:00:00 and 6:00:00, like 1:39:30.","err");refreshGoal();return}
+  gMsg("");if($("gStrat").value==="custom")$("gStrat").value="course";setGoalFromTotal(t,$("gStrat").value)});
+$("gPace").addEventListener("change",()=>{const p=parseClock($("gPace").value,false);if(!(p>=170&&p<=1000)){gMsg("Enter an average pace between 2:50 and 16:40 per km, like 4:40.","err");refreshGoal();return}
+  gMsg("");if($("gStrat").value==="custom")$("gStrat").value="course";setGoalFromTotal(p*RACEK,$("gStrat").value)});
+$("gStrat").addEventListener("change",()=>{if($("gStrat").value!=="custom")setGoalFromTotal(finishOf("goal"),$("gStrat").value);else{saveGoal();refreshGoal()}});
+$("gNeg").addEventListener("change",()=>setGoalFromTotal(finishOf("goal"),"neg"));
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{RUN.goal.pace=PRESETS[b.dataset.preset].slice();$("gStrat").value="custom";gMsg(`Loaded ${b.dataset.preset==="B"?"Plan B":"Plan "+b.dataset.preset}. Edit any km below.`,"ok");saveGoal();refreshGoal()}));
+
+/* ================= ghost tab ================= */
+function xMsg(t,cls){const m=$("xMsg");m.hidden=!t;m.textContent=t||"";m.className="msg "+(cls||"")}
+function setPrev(splits,name,meta){ // splits: seconds for each full km [, partial {km,sec}]
+  let pace=splits.full.slice(0,21);const avg=splits.avg||pace.reduce((a,b)=>a+b,0)/pace.length;let filled=0;
+  while(pace.length<21){pace.push(avg);filled++}
+  pace.push(splits.lastPace||pace[20]);
+  RUN.prev.pace=pace.map(x=>Math.round(x*10)/10);RUN.prev.on=true;RUN.prev.name=name||"Ghost run";RUN.prev.meta=(meta||"")+(filled?` · km ${22-filled-1+1}–21 filled at its ${mmss(avg)}/km average`:"");
+  TAGS.prev.el.textContent=RUN.prev.name.length>22?RUN.prev.name.slice(0,21)+"…":RUN.prev.name;
+  store.set("nh3d.prev",{pace:RUN.prev.pace,name:RUN.prev.name,meta:RUN.prev.meta});
+  renderBoardShell();renderKmList();updateGhostSum();update();
+  xMsg(`Loaded ${splits.full.length} km splits. Switch to the Race tab and press Play.`,"ok")}
+function updateGhostSum(){const has=!!RUN.prev.pace;$("ghostSum").hidden=!has;$("prevTable").hidden=!has;if(!has)return;
+  const f=finishOf("prev"),d=f-finishOf("goal");$("ghName").textContent=RUN.prev.name;$("ghMeta").textContent=RUN.prev.meta||"";
+  $("ghFin").textContent=hms(f);$("ghAvg").textContent=mmss(f/RACEK);$("ghVs").textContent=(d>0?"+":"−")+mmss(Math.abs(d));$("ghVs").className=d>0?"neg":"pos";
+  const p=RUN.prev.pace,c=cumOf(p),g=RUN.goal.pace;
+  $("prevList").innerHTML=p.map((x,i)=>{const dd=(x-g[i])*SEGK[i];return `<tr><td class="kmn">${i<21?i+1:"21.1"}</td><td class="road">${roadName(i)}</td>
+    <td><input class="pace-in" type="text" data-pk="${i}" value="${mmss(x)}" aria-label="Ghost pace for km ${i<21?i+1:"21.1"}"></td><td>${hms(c[i])}</td><td class="${dd>0.5?"pos":dd<-0.5?"neg":""}">${dd>0.5?"+":dd<-0.5?"−":""}${Math.abs(Math.round(dd))}s</td></tr>`}).join("")}
+$("prevList").addEventListener("change",e=>{const el=e.target.closest("input[data-pk]");if(!el)return;const v=parseClock(el.value,false);
+  if(!(v>=120&&v<=1200)){xMsg("Enter a pace between 2:00 and 20:00 per km, like 4:56.","err");el.value=mmss(RUN.prev.pace[+el.dataset.pk]);return}
+  xMsg("");RUN.prev.pace[+el.dataset.pk]=v;store.set("nh3d.prev",{pace:RUN.prev.pace,name:RUN.prev.name,meta:RUN.prev.meta});renderKmList();updateGhostSum();update()});
+$("mUse").addEventListener("click",()=>{const t=parseClock($("mTime").value,true);
+  if(!(t>=3600&&t<=6*3600)){xMsg("Enter your last finish time between 1:00:00 and 6:00:00, like 1:43:13.","err");return}
+  const p=stratPaces(t,$("mShape").value);const name=$("mName").value.trim()||"Last race";
+  setPrev({full:p.slice(0,21),lastPace:p[21]},name,`${hms(t)} · ${$("mShape").value==="even"?"even pace":"follows the course"}`)});
+$("gClear").addEventListener("click",()=>{RUN.prev.pace=null;RUN.prev.on=false;store.set("nh3d.prev",null);renderBoardShell();renderKmList();updateGhostSum();update();xMsg("Ghost removed.","")});
+
+function splitsFromSeries(t,d){ // arrays of seconds and metres
+  const full=[];let k=1,prevT=0;
+  for(let i=1;i<d.length&&k<=21;i++){while(k<=21&&d[i]>=k*1000){const f=(k*1000-d[i-1])/((d[i]-d[i-1])||1);const tk=t[i-1]+(t[i]-t[i-1])*f;full.push(tk-prevT);prevT=tk;k++}}
+  const total=d[d.length-1],tt=t[t.length-1];let lastPace=null;
+  if(total>21000&&full.length===21){const end=Math.min(total,21120);let i=d.findIndex(x=>x>=end);if(i<0)i=d.length-1;lastPace=(t[i]-prevT)/((d[i]-21000)/1000)}
+  return {full,avg:tt/(total/1000),lastPace,total,time:tt}}
+function hav(a,b){const R=6371000,r=Math.PI/180,dLa=(b[0]-a[0])*r,dLo=(b[1]-a[1])*r;const h=Math.sin(dLa/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function seriesFromPoints(pts){const t=[],d=[];let acc=0;const t0=pts[0].t;pts.forEach((p,i)=>{if(p.dist!=null)acc=p.dist;else if(i)acc+=hav([pts[i-1].lat,pts[i-1].lon],[p.lat,p.lon]);t.push(p.t-t0);d.push(acc)});return {t,d}}
+function parseXMLTrack(text,kind){const doc=new DOMParser().parseFromString(text,"application/xml");const pts=[];
+  if(kind==="gpx"){doc.querySelectorAll("trkpt").forEach(n=>{const tm=n.querySelector("time");if(!tm)return;pts.push({lat:+n.getAttribute("lat"),lon:+n.getAttribute("lon"),t:Date.parse(tm.textContent)/1000})})}
+  else{doc.querySelectorAll("Trackpoint").forEach(n=>{const tm=n.querySelector("Time");if(!tm)return;const la=n.querySelector("LatitudeDegrees"),lo=n.querySelector("LongitudeDegrees"),dm=n.querySelector("DistanceMeters");
+    pts.push({lat:la?+la.textContent:null,lon:lo?+lo.textContent:null,t:Date.parse(tm.textContent)/1000,dist:dm?+dm.textContent:null})})}
+  const name=(doc.querySelector("trk > name")||doc.querySelector("metadata > name")||doc.querySelector("Activity > Notes"))?.textContent?.trim();
+  return {pts:pts.filter(p=>isFinite(p.t)&&(p.dist!=null||(isFinite(p.lat)&&isFinite(p.lon)))),name}}
+function parseFIT(buf){const u8=new Uint8Array(buf),dv=new DataView(buf);const hs=u8[0];if(String.fromCharCode(u8[8],u8[9],u8[10],u8[11])!==".FIT")throw new Error("not FIT");
+  const end=hs+dv.getUint32(4,true);let p=hs;const defs={},recs=[];let lastTs=0;
+  const read=d=>{const v={};for(const [num,size,bt] of d.f){let x=null;const le=d.le;
+      try{if(bt===0x84&&size===2){x=dv.getUint16(p,le);if(x===0xFFFF)x=null}else if(bt===0x86&&size===4){x=dv.getUint32(p,le);if(x===0xFFFFFFFF)x=null}
+      else if(bt===0x85&&size===4){x=dv.getInt32(p,le);if(x===0x7FFFFFFF)x=null}else if(bt===0x8C&&size===4){x=dv.getUint32(p,le);if(x===0xFFFFFFFF)x=null}
+      else if((bt===0x02||bt===0x00||bt===0x0D)&&size===1){x=u8[p];if(x===0xFF)x=null}}catch(e){x=null}
+      v[num]=x;p+=size}p+=d.dev;return v};
+  while(p<end){const h=u8[p++];
+    if(h&0x80){const d=defs[(h>>5)&3];if(!d)throw new Error("bad FIT");const off=h&0x1f;let ts=(lastTs&~0x1f)+off;if(off<(lastTs&0x1f))ts+=0x20;lastTs=ts;const v=read(d);v[253]=ts;if(d.g===20)recs.push(v);continue}
+    const lt=h&0x0f;
+    if(h&0x40){const le=u8[p+1]===0;const g=dv.getUint16(p+2,le),n=u8[p+4];p+=5;const f=[];for(let i=0;i<n;i++){f.push([u8[p],u8[p+1],u8[p+2]]);p+=3}
+      let dev=0;if(h&0x20){const nd=u8[p++];for(let i=0;i<nd;i++){dev+=u8[p+1];p+=3}}defs[lt]={g,le,f,dev}}
+    else{const d=defs[lt];if(!d)throw new Error("bad FIT");const v=read(d);if(v[253]!=null)lastTs=v[253];if(d.g===20)recs.push(v)}}
+  const sc=180/2**31;return recs.filter(r=>r[253]!=null&&(r[5]!=null||r[0]!=null)).map(r=>({t:r[253],dist:r[5]!=null?r[5]/100:null,lat:r[0]!=null?r[0]*sc:null,lon:r[1]!=null?r[1]*sc:null}))}
+$("fIn").addEventListener("change",async()=>{const f=$("fIn").files[0];if(!f)return;xMsg("Reading "+f.name+"…","");
+  try{const ext=f.name.toLowerCase().split(".").pop();let pts,name;
+    if(ext==="fit"){pts=parseFIT(await f.arrayBuffer())}else{const r=parseXMLTrack(await f.text(),ext==="tcx"?"tcx":"gpx");pts=r.pts;name=r.name}
+    if(!pts||pts.length<10)throw new Error("No timed track points were found in this file.");
+    const s=seriesFromPoints(pts),sp=splitsFromSeries(s.t,s.d);if(sp.full.length<1)throw new Error("The run is shorter than 1 km.");
+    setPrev(sp,name||f.name.replace(/\.[^.]+$/,""),`${(sp.total/1000).toFixed(2)} km in ${hms(sp.time)}`)}
+  catch(e){xMsg((e&&e.message&&!/bad FIT|not FIT/.test(e.message))?e.message:"This file could not be read. Use a GPX, TCX or FIT export of a run.","err")}
+  $("fIn").value=""});
+function splitsFromText(text){const out=[];for(const line of String(text).split(/\n/)){const m=line.match(/(?:^|[^\d:])(\d{1,2}):([0-5]\d)(?![\d:])/);if(!m)continue;const s=+m[1]*60+ +m[2];if(s>=150&&s<=1200)out.push(s)}return out}
+$("pUse").addEventListener("click",()=>{const s=splitsFromText($("pIn").value);if(s.length<1){xMsg("No splits found. Put one pace per line, like 4:56.","err");return}
+  setPrev({full:s,avg:s.reduce((a,b)=>a+b,0)/s.length},"Pasted splits",`${s.length} km pasted`)});
+
+/* Strava link: read through the Claude app's browser, then ask Claude to pull out the splits table */
+let MCP=null,SAMPLE=null;
+window.claude?.use?.("mcp").then(m=>{MCP=m}).catch(()=>{});
+window.claude?.use?.("sample").then(s=>{SAMPLE=s}).catch(()=>{});
+const STRAVA=/^https?:\/\/(www\.)?strava\.com\/activities\/(\d+)/i;
+const textOf=r=>{if(!r)return"";if(typeof r.payload==="string")return r.payload;const t=(r.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n");return t||JSON.stringify(r.payload||"")};
+$("sLoad").addEventListener("click",async()=>{const url=$("sLink").value.trim(),m=url.match(STRAVA);
+  if(!m){xMsg("Paste a Strava activity link that looks like https://www.strava.com/activities/1234567890.","err");return}
+  if(!MCP){xMsg("Reading Strava links only works when this page is open in the Claude desktop app. Export the activity as GPX instead and upload it above.","err");return}
+  const btn=$("sLoad");btn.disabled=true;xMsg("Opening the activity in the Claude browser…","");
+  try{
+    await MCP.callTool("host:claude_browser","navigate",{url:"https://www.strava.com/activities/"+m[2]});
+    xMsg("Reading the page…","");
+    const page=textOf(await MCP.callTool("host:claude_browser","get_page_text",{max_chars:60000}));
+    if(/log in|sign up for free/i.test(page)&&!/split/i.test(page)){xMsg("Strava asked for a sign-in. Sign in to Strava in the Claude browser pane, then press the button again.","err");return}
+    let splits=null,name=null;
+    if(SAMPLE){xMsg("Finding the splits table…","");
+      try{const j=await SAMPLE.json("Below is the visible text of a Strava running activity page. Find the per-kilometre splits table. Reply with only JSON of this shape: "+
+        '{"name": "activity title or null", "date": "date text or null", "splits": ["m:ss pace for km 1", "m:ss pace for km 2", ...], "partial": {"km": 0.12, "pace": "m:ss"} or null}. '+
+        'List only full kilometres in "splits", in order. If there is no per-km splits table, reply {"splits": []}.\n\nPAGE TEXT:\n'+page.slice(0,40000),{modelTier:"quick"});
+        if(j&&Array.isArray(j.splits)){splits=j.splits.map(s=>parseClock(String(s),false)).filter(s=>s>=150&&s<=1200);name=j.name||null;
+          if(j.partial&&j.partial.pace){const lp=parseClock(String(j.partial.pace),false);if(lp>=150)splits.lastPace=lp}}}
+      catch(e){if(e&&e.code==="not_granted"){xMsg("Claude was not allowed to read the page for this artifact, so the splits table could not be found. Paste the splits below instead.","err");return}}}
+    if(!splits||!splits.length){const s=splitsFromText(page.split(/splits/i).slice(1).join("\n"));if(s.length)splits=s}
+    if(!splits||!splits.length){xMsg("No km splits table was found on that page. Open the activity on Strava, copy the Splits table and paste it below.","err");return}
+    setPrev({full:splits,avg:splits.reduce((a,b)=>a+b,0)/splits.length,lastPace:splits.lastPace},name||"Strava "+m[2],"from Strava")}
+  catch(e){const c=e&&e.code;
+    xMsg(c==="server_not_connected"?"The Claude browser is not reachable from here. Open this page in the Claude desktop app, or upload a GPX export instead.":
+      c==="cancelled"||c==="approval_required"||c==="not_in_manifest"?"The page was not allowed to use the Claude browser. Allow it when asked, or upload a GPX export instead.":
+      c==="tool_error"?"The Claude browser could not open that page. Check the link and try again.":
+      "Could not read the Strava page this time. Try again, or upload a GPX export instead.","err")}
+  finally{btn.disabled=false}});
+
+/* ================= camera ================= */
+const xs=TR.map(p=>p[0]),zs=TR.map(p=>p[1]);
+const CENTER=new THREE.Vector3((Math.min(...xs)+Math.max(...xs))/2,0,(Math.min(...zs)+Math.max(...zs))/2);
+const HOME=new THREE.Vector3(-2600,8200,7000);
+let fly=null;
+function flyTo(target,offset,ms=1200){fly={t0:performance.now(),ms,fromT:controls.target.clone(),fromP:camera.position.clone(),toT:target.clone(),toP:target.clone().add(offset)}}
+let follow=false;
+function setFollow(on){follow=on;$("vFollow").setAttribute("aria-pressed",on);$("vFollow").classList.toggle("primary",on)}
+$("vAll").addEventListener("click",()=>{setFollow(false);flyTo(CENTER,HOME)});
+$("vFollow").addEventListener("click",()=>{setFollow(!follow);if(follow){const o=ORB[$("followWho").value||"goal"].position;flyTo(new THREE.Vector3(o.x,0,o.z),new THREE.Vector3(-480,480,620),900)}});
+function select(i){document.querySelectorAll("#kmList tr").forEach(r=>r.classList.toggle("sel",+r.dataset.i===i));
+  KMEL.forEach(el=>el&&el.classList.remove("sel"));if(KMEL[i])KMEL[i].classList.add("sel");
+  POLES.forEach((p,j)=>p.children.forEach(m=>m.material=j===i?MAT.poleSel:MAT.pole));
+  const d0=i?KM_EDGE[i-1]:0;setTime(timeAt($("followWho").value||"goal",d0));
+  const a=atDist(d0),b=atDist(KM_EDGE[i]);const mid=new THREE.Vector3((a.x+b.x)/2,0,(a.z+b.z)/2);
+  const dir=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize();const side=new THREE.Vector3(-dir.z,0,dir.x);
+  flyTo(mid,side.multiplyScalar(-850).add(dir.clone().multiplyScalar(-650)).add(new THREE.Vector3(0,620,0)));setFollow(false)}
+
+/* ================= playback ================= */
+let T=0,playing=false,last=0;
+const maxT=()=>Math.max(...Object.keys(RUN).filter(id=>RUN[id].on&&(id!=="prev"||RUN.prev.pace)).map(finishOf),1);
+function setTime(t){T=Math.max(0,Math.min(maxT(),t));update()}
+$("play").addEventListener("click",()=>{if(T>=maxT())T=0;playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play";last=performance.now()});
+$("scrub").addEventListener("input",()=>setTime($("scrub").value/1000*maxT()));
+function update(){const goalD=distAt("goal",T);
+  for(const id in RUN){const r=RUN[id],vis=r.on&&(id!=="prev"||!!r.pace);ORB[id].visible=vis;TAGS[id].el.style.visibility=vis?"":"hidden";TAGS[id].hide=!vis;if(!vis)continue;
+    const d=distAt(id,T),p=atDist(d),o=offsetPt(p.i);ORB[id].position.set(p.x+o[0],0,p.z+o[1]);TAGS[id].v.set(p.x+o[0],48,p.z+o[1]);
+    const bd=$("bd_"+id),bg=$("bg_"+id);
+    if(bd){bd.textContent=(d/1000).toFixed(2)+" km";
+      if(id==="goal")bg.textContent=d>=TOTAL_D?"finished "+hms(finishOf(id)):"pace "+mmss(paceAt(id,T));
+      else{const gap=timeAt("goal",d)-timeAt(id,d);bg.innerHTML=d>=TOTAL_D&&goalD>=TOTAL_D?`<span class="${finishOf(id)<finishOf("goal")?"pos":"neg"}">${hms(finishOf(id))}</span>`:
+        `<span class="${gap>0.5?"pos":gap<-0.5?"neg":""}">${mmss(Math.abs(gap))} ${gap>0.5?"ahead":gap<-0.5?"behind":"level"}</span>`}}}
+  for(const id in RUN){const bd=$("bd_"+id);if(bd&&!RUN[id].on){bd.textContent="";$("bg_"+id).textContent=""}}
+  const who=$("followWho").value||"goal";$("clock").textContent=hms(T);
+  const wd=distAt(who,T);$("sDist").textContent=(wd/1000).toFixed(2);$("sWho").textContent="km · "+(RUN[who]?RUN[who].name.replace(/ \(GPS\)/,""):"");
+  $("sPace").textContent=T>15?mmss(paceAt(who,T)):"–";$("sFin").textContent=RUN[who]?hms(finishOf(who)):"–";
+  $("scrub").value=Math.round(T/maxT()*1000);
+  const cur=Math.min(21,Math.floor(wd/1000));document.querySelectorAll("#kmList tr").forEach(r=>r.classList.toggle("now",+r.dataset.i===cur));
+  dirty=true}
+
+/* ================= loop ================= */
+const v=new THREE.Vector3();
+function resize(){if(!HAS3D)return;const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true}
+new ResizeObserver(resize).observe(stage);
+controls.addEventListener("change",()=>dirty=true);
+function frame(now){
+  if(playing){T+=(now-last)/1000*+$("speed").value;last=now;if(T>=maxT()){T=maxT();playing=false;$("play").textContent="▶ Replay"}update()}else last=now;
+  if(fly){const k=Math.min(1,(now-fly.t0)/fly.ms),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;controls.target.lerpVectors(fly.fromT,fly.toT,e);camera.position.lerpVectors(fly.fromP,fly.toP,e);if(k>=1)fly=null;dirty=true}
+  else if(follow&&playing){const o=ORB[$("followWho").value||"goal"].position;const d=new THREE.Vector3(o.x,0,o.z).sub(controls.target).multiplyScalar(.08);controls.target.add(d);camera.position.add(d)}
+  controls.update();
+  if(dirty&&HAS3D){renderer.render(scene,camera);const w=stage.clientWidth,h=stage.clientHeight,dist=camera.position.distanceTo(controls.target);
+    for(const L of LABELS){if(L.hide){L.el.style.display="none";continue}v.copy(L.v).project(camera);const vis=v.z<1&&v.x>-1.1&&v.x<1.1&&v.y>-1.1&&v.y<1.1;
+      L.el.style.display=vis&&(L.cls!=="lab"||dist<9000)&&(L.cls!=="tag"||dist<12000)?"":"none";if(vis){L.el.style.left=((v.x+1)/2*w)+"px";L.el.style.top=((1-v.y)/2*h)+"px"}}
+    dirty=false}
+  requestAnimationFrame(frame)}
+
+/* ================= boot ================= */
+(function restore(){const g=store.get("nh3d.goal");if(g&&Array.isArray(g.pace)&&g.pace.length===NSEG){RUN.goal.pace=g.pace;$("gStrat").value=g.strat||"custom";$("gNeg").value=g.neg||"2"}else $("gStrat").value="custom";
+  const p=store.get("nh3d.prev");if(p&&Array.isArray(p.pace)&&p.pace.length===NSEG){RUN.prev.pace=p.pace;RUN.prev.name=p.name||"Ghost run";RUN.prev.meta=p.meta||"";RUN.prev.on=true;TAGS.prev.el.textContent=RUN.prev.name}})();
+camera.position.copy(CENTER).add(HOME);controls.target.copy(CENTER);
+renderBoardShell();$("followWho").value="goal";refreshGoal();applyTheme();resize();update();requestAnimationFrame(frame);
+</script>
