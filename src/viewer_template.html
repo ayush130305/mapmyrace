@@ -199,15 +199,14 @@ input[type=file] { font-size:12px; max-width:100% }
           <label class="f" style="flex:1">Spread it over the km<select id="mShape"><option value="course">Follow the course (hills slower)</option><option value="even">Even pace</option></select></label>
           <button class="btn primary" type="button" id="mUse">Use this time</button>
         </div>
-        <div class="or">or bring in a recorded run</div>
-        <label class="f">Strava activity link<input type="text" id="sLink" placeholder="https://www.strava.com/activities/1234567890" autocomplete="off"></label>
-        <div class="row"><button class="btn primary" type="button" id="sLoad">Read splits from Strava</button><span class="note" id="sNote">Works when this page is open in the Claude desktop app and you are signed in to Strava in its browser.</span></div>
-        <div class="or">or</div>
-        <label class="f">Upload the activity file (GPX, TCX or FIT)<input type="file" id="fIn" accept=".gpx,.tcx,.fit,application/gpx+xml"></label>
+        <div class="or">or enter your km splits</div>
+        <label class="f">Your km splits, one per line (m:ss)<textarea id="pIn" placeholder="4:56&#10;4:48&#10;4:48&#10;…"></textarea></label>
+        <div class="note">Type as many km as you have. Any missing km are filled at your average pace.</div>
+        <div class="row"><button class="btn primary" type="button" id="pUse">Use these splits</button></div>
+        <div class="or">or upload a recorded run</div>
+        <label class="f">Activity file (GPX, TCX or FIT)<input type="file" id="fIn" accept=".gpx,.tcx,.fit,application/gpx+xml"></label>
         <div class="note">On Strava: open the activity, then ⋯ › Export GPX. On Garmin Connect: ⚙ › Export Original.</div>
-        <div class="or">or</div>
-        <label class="f">Paste km splits (one per line, m:ss)<textarea id="pIn" placeholder="4:56&#10;4:48&#10;4:48&#10;…"></textarea></label>
-        <div class="row"><button class="btn" type="button" id="pUse">Use pasted splits</button><button class="btn" type="button" id="gClear">Remove ghost</button></div>
+        <div class="row"><button class="btn" type="button" id="gClear">Remove ghost</button></div>
         <div class="msg" id="xMsg" hidden></div>
       </section>
       <section class="sec" id="ghostSum" hidden>
@@ -523,40 +522,8 @@ $("fIn").addEventListener("change",async()=>{const f=$("fIn").files[0];if(!f)ret
   $("fIn").value=""});
 function splitsFromText(text){const out=[];for(const line of String(text).split(/\n/)){const m=line.match(/(?:^|[^\d:])(\d{1,2}):([0-5]\d)(?![\d:])/);if(!m)continue;const s=+m[1]*60+ +m[2];if(s>=150&&s<=1200)out.push(s)}return out}
 $("pUse").addEventListener("click",()=>{const s=splitsFromText($("pIn").value);if(s.length<1){xMsg("No splits found. Put one pace per line, like 4:56.","err");return}
-  setPrev({full:s,avg:s.reduce((a,b)=>a+b,0)/s.length},"Pasted splits",`${s.length} km pasted`)});
+  setPrev({full:s,avg:s.reduce((a,b)=>a+b,0)/s.length},$("mName").value.trim()||"My splits",`${s.length} km entered`)});
 
-/* Strava link: read through the Claude app's browser, then ask Claude to pull out the splits table */
-let MCP=null,SAMPLE=null;
-window.claude?.use?.("mcp").then(m=>{MCP=m}).catch(()=>{});
-window.claude?.use?.("sample").then(s=>{SAMPLE=s}).catch(()=>{});
-const STRAVA=/^https?:\/\/(www\.)?strava\.com\/activities\/(\d+)/i;
-const textOf=r=>{if(!r)return"";if(typeof r.payload==="string")return r.payload;const t=(r.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("\n");return t||JSON.stringify(r.payload||"")};
-$("sLoad").addEventListener("click",async()=>{const url=$("sLink").value.trim(),m=url.match(STRAVA);
-  if(!m){xMsg("Paste a Strava activity link that looks like https://www.strava.com/activities/1234567890.","err");return}
-  if(!MCP){xMsg("Reading Strava links only works when this page is open in the Claude desktop app. Export the activity as GPX instead and upload it above.","err");return}
-  const btn=$("sLoad");btn.disabled=true;xMsg("Opening the activity in the Claude browser…","");
-  try{
-    await MCP.callTool("host:claude_browser","navigate",{url:"https://www.strava.com/activities/"+m[2]});
-    xMsg("Reading the page…","");
-    const page=textOf(await MCP.callTool("host:claude_browser","get_page_text",{max_chars:60000}));
-    if(/log in|sign up for free/i.test(page)&&!/split/i.test(page)){xMsg("Strava asked for a sign-in. Sign in to Strava in the Claude browser pane, then press the button again.","err");return}
-    let splits=null,name=null;
-    if(SAMPLE){xMsg("Finding the splits table…","");
-      try{const j=await SAMPLE.json("Below is the visible text of a Strava running activity page. Find the per-kilometre splits table. Reply with only JSON of this shape: "+
-        '{"name": "activity title or null", "date": "date text or null", "splits": ["m:ss pace for km 1", "m:ss pace for km 2", ...], "partial": {"km": 0.12, "pace": "m:ss"} or null}. '+
-        'List only full kilometres in "splits", in order. If there is no per-km splits table, reply {"splits": []}.\n\nPAGE TEXT:\n'+page.slice(0,40000),{modelTier:"quick"});
-        if(j&&Array.isArray(j.splits)){splits=j.splits.map(s=>parseClock(String(s),false)).filter(s=>s>=150&&s<=1200);name=j.name||null;
-          if(j.partial&&j.partial.pace){const lp=parseClock(String(j.partial.pace),false);if(lp>=150)splits.lastPace=lp}}}
-      catch(e){if(e&&e.code==="not_granted"){xMsg("Claude was not allowed to read the page for this artifact, so the splits table could not be found. Paste the splits below instead.","err");return}}}
-    if(!splits||!splits.length){const s=splitsFromText(page.split(/splits/i).slice(1).join("\n"));if(s.length)splits=s}
-    if(!splits||!splits.length){xMsg("No km splits table was found on that page. Open the activity on Strava, copy the Splits table and paste it below.","err");return}
-    setPrev({full:splits,avg:splits.reduce((a,b)=>a+b,0)/splits.length,lastPace:splits.lastPace},name||"Strava "+m[2],"from Strava")}
-  catch(e){const c=e&&e.code;
-    xMsg(c==="server_not_connected"?"The Claude browser is not reachable from here. Open this page in the Claude desktop app, or upload a GPX export instead.":
-      c==="cancelled"||c==="approval_required"||c==="not_in_manifest"?"The page was not allowed to use the Claude browser. Allow it when asked, or upload a GPX export instead.":
-      c==="tool_error"?"The Claude browser could not open that page. Check the link and try again.":
-      "Could not read the Strava page this time. Try again, or upload a GPX export instead.","err")}
-  finally{btn.disabled=false}});
 
 /* ================= camera ================= */
 const xs=TR.map(p=>p[0]),zs=TR.map(p=>p[1]);
