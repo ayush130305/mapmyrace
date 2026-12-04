@@ -249,8 +249,9 @@ function fitAll(){if(!map)return;const b=new maplibregl.LngLatBounds();["swim","
 function label(ll,text,col){const el=document.createElement("div");el.className="mk";el.style.setProperty("--k",col);el.textContent=text;new maplibregl.Marker({element:el,anchor:"bottom"}).setLngLat(ll).addTo(map)}
 // Start the map and draw the course once the style loads
 function startMap(){
-  if(!window.maplibregl||!maplibregl.supported||(maplibregl.supported&&!maplibregl.supported())){$("map").insertAdjacentHTML("beforeend",'<div class="nomap">3D map needs WebGL. The predictor on the right still works.</div>');return}
-  map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:[58.47,23.617],zoom:13.6,pitch:55,bearing:-20,maxPitch:75,attributionControl:{compact:true}});
+  const noMap=()=>{map=null;$("map").insertAdjacentHTML("beforeend",'<div class="nomap">The 3D map could not start in this browser (it needs WebGL). The predictor on the right still works.</div>')};
+  if(!window.maplibregl)return noMap();
+  try{map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:[58.47,23.617],zoom:13.6,pitch:55,bearing:-20,maxPitch:75,attributionControl:{compact:true}})}catch(e){return noMap()}
   map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"top-right");
   map.on("load",()=>{
     const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
