@@ -42,6 +42,11 @@ label{display:grid;gap:3px;font-size:11px;color:var(--muted);font-weight:600}
 .res div{font-variant-numeric:tabular-nums}.res b{display:block;font-size:14px}.res span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .fin{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}.fin b{font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .cut{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.pill{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--soft);font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.seg button{font:inherit;font-size:11px;font-weight:600;border:0;background:var(--panel);color:var(--muted);padding:4px 9px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--accent);color:var(--panel)}
+.slide{display:grid;gap:3px;margin-top:8px}.slide input{padding:0;accent-color:var(--accent)}.slide .ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+.slide .lab{display:flex;justify-content:space-between;font-size:11px;font-weight:600;color:var(--muted)}.slide .lab b{color:var(--ink)}
+td input.ed{width:64px;padding:3px 5px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.bar{height:5px;border-radius:3px;background:var(--bike);opacity:.75}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
@@ -78,11 +83,16 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
       <div id="aths"></div>
     </div>
     <div class="sec">
-      <div class="eyebrow">Checkpoints <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
-      <table><thead><tr><th>Point</th><th>Km</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
+      <div class="eyebrow">Splits <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:6px">
+        <div class="seg" role="group" aria-label="Split length"><button type="button" data-g="1" aria-pressed="false">1 km</button><button type="button" data-g="5" aria-pressed="true">5 km</button><button type="button" data-g="10" aria-pressed="false">10 km</button></div>
+        <button class="btn sm" id="resetSplits" type="button" hidden>Reset to slider</button></div>
+      <div class="note" id="splitNote" style="margin-bottom:6px">Type a new pace or split time in any row. The finish time updates to match.</div>
+      <table><thead><tr><th>Segment</th><th>Pace /km</th><th>Split</th><th>Total</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
     </div>
     <div class="sec note">
-      Course from the official Valencia Marathon route. Split % sets how much slower (+) or faster (−) your second half is than your first, with the same finish time.
+      Course from the official Valencia Marathon route. The pacing slider tilts every km from a negative split (faster finish) to a positive split (slower finish) while keeping your finish time.
+      Edit any split in the table to set your own; changing the goal time then scales your custom splits.
       Everything stays in your browser.
       Map © OpenStreetMap contributors, OpenFreeMap.
     </div>
@@ -127,26 +137,40 @@ function along(leg,d){d=Math.max(0,Math.min(d,leg[leg.length-1][2]));let lo=0,hi
 /* ---------- runners ---------- */
 // Colours handed to runners in order
 const COLS=["#e11d48","#2563eb","#16a34a","#ca8a04","#7c3aed","#0891b2"];
-// Default inputs for a new runner
-const DEF={name:"You",wave:"8:15",goal:"3:30:00",split:"0"};
+// Segment lengths in km: 42 full km plus the final 195 m
+const SEGK=[...Array(42)].fill(1).concat([0.195]);
+// Default inputs for a new runner (tilt = % slower at the end than the start; custom = hand-edited per-km paces)
+const DEF={name:"You",wave:"8:15",goal:"3:30:00",tilt:"0",custom:null};
 // All runners on the page
 let ATH=[];
 // Load runners from the share link first, then this browser, else a default
 (function load(){try{if(location.hash.length>2){const a=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1)))));if(Array.isArray(a.a)&&a.a.length){ATH=a.a.slice(0,6);return}}}catch(e){}
   const s=store.get("vlc.ath");ATH=Array.isArray(s)&&s.length?s:[Object.assign({},DEF)]})();
 // Work out one runner's race: goal can be a finish time (h:mm:ss) or a pace per km (m:ss)
+// Turn a goal finish time and a tilt into 43 per-km paces (linear change from first km to last, same total)
+function tiltPaces(total,tilt){const w=[];let acc=0;SEGK.forEach(k=>{const mid=(acc+k/2)/(DIST/1000);acc+=k;w.push(1+tilt/100*(mid-.5))});
+  const W=w.reduce((s,x,i)=>s+x*SEGK[i],0);return w.map(x=>x*total/W)}
+// Parse a goal that is either a finish time (h:mm:ss) or a pace per km (m:ss) into total seconds
+function goalTotal(g){g=String(g).trim();const parts=g.split(":").map(Number);if(!g||parts.some(isNaN))return NaN;
+  if(parts.length===3)return parts[0]*3600+parts[1]*60+parts[2];if(parts.length===2&&parts[0]<15)return(parts[0]*60+parts[1])*DIST/1000;if(parts.length===2)return parts[0]*3600+parts[1]*60;return NaN}
+// Work out one runner's race from their paces
 function plan(a){
-  const g=String(a.goal).trim(),parts=g.split(":").map(Number),x=parseFloat(a.split)||0,st=parseClock(a.wave);
-  if(parts.some(isNaN)||!g)return{err:"Goal should look like 3:30:00 (finish) or 4:58 (pace per km)"};
-  let total;if(parts.length===3)total=parts[0]*3600+parts[1]*60+parts[2];else if(parts.length===2&&parts[0]<15)total=(parts[0]*60+parts[1])*DIST/1000;else if(parts.length===2)total=parts[0]*3600+parts[1]*60;else return{err:"Goal should look like 3:30:00 or 4:58"};
-  if(!(total>2*3600&&total<8*3600))return{err:"That finish time looks off (between 2:00:00 and 8:00:00)"};
-  if(Math.abs(x)>15)return{err:"Split % should be between −15 and 15"};
+  if(a.split!=null&&a.tilt==null){a.tilt=a.split;delete a.split}
+  const st=parseClock(a.wave),tilt=parseFloat(a.tilt)||0;
+  let pace;
+  if(Array.isArray(a.custom)&&a.custom.length===SEGK.length)pace=a.custom;
+  else{const total=goalTotal(a.goal);if(!isFinite(total))return{err:"Goal should look like 3:30:00 (finish) or 4:58 (pace per km)"};
+    if(!(total>2*3600&&total<8*3600))return{err:"That finish time looks off (between 2:00:00 and 8:00:00)"};pace=tiltPaces(total,tilt)}
   if(!isFinite(st))return{err:"Pick a start wave"};
-  // second half is x % slower than the first, same total
-  const half=DIST/2000,p1=total/(half*(2+x/100)),p2=p1*(1+x/100);
-  const tAt=d=>d<=DIST/2?d/1000*p1:half*p1+(d-DIST/2)/1000*p2;
-  const dAt=t=>t<=half*p1?t/p1*1000:Math.min(DIST,DIST/2+(t-half*p1)/p2*1000);
-  return{total,p1,p2,tAt,dAt,st,avg:total/(DIST/1000)}}
+  // cumulative time at the end of each segment
+  const cum=[];let c=0;pace.forEach((x,i)=>{c+=x*SEGK[i];cum.push(c)});const total=c;
+  const edge=[];let e=0;SEGK.forEach(k=>{e+=k*1000;edge.push(e)});
+  // time to reach distance d (metres)
+  const tAt=d=>{if(d<=0)return 0;let i=0;while(i<edge.length-1&&edge[i]<d)i++;const d0=i?edge[i-1]:0,t0=i?cum[i-1]:0;return t0+(d-d0)/1000*pace[i]};
+  // distance covered after t seconds
+  const dAt=t=>{if(t>=total)return DIST;let i=0;while(cum[i]<t)i++;const d0=i?edge[i-1]:0,t0=i?cum[i-1]:0;return d0+(t-t0)/pace[i]*1000};
+  const p1=tAt(DIST/2)/(DIST/2000),p2=(total-tAt(DIST/2))/(DIST/2000);
+  return{total,p1,p2,tAt,dAt,st,pace,custom:!!a.custom,avg:total/(DIST/1000)}}
 // Where a runner is at wall-clock time c (seconds after midnight)
 function posAt(p,c){const t=c-p.st;if(t<=0)return{ll:along(C.run,0),leg:"Waiting to start",d:0};if(t>=p.total)return{ll:along(C.run,DIST),leg:"Finished",d:DIST};const d=p.dAt(t);return{ll:along(C.run,d),leg:"km "+(d/1000).toFixed(1),d}}
 
@@ -160,11 +184,15 @@ function renderAths(){
   $("aths").innerHTML=ATH.map((a,i)=>`<div class="ath" data-i="${i}">
    <div class="ath-h"><span class="sw" style="background:${COLS[i]}"></span><input data-k="name" value="${esc(a.name)}" aria-label="Runner name" maxlength="24">
      ${ATH.length>1?`<button class="btn sm" data-del="${i}" type="button" aria-label="Remove runner">✕</button>`:""}</div>
-   <div class="g3"><label>Start wave<select data-k="wave">${WAVES.map(w=>`<option${w===a.wave?" selected":""}>${w}</option>`).join("")}</select></label>
-     <label>Goal time or pace<input data-k="goal" value="${esc(a.goal)}" inputmode="numeric" placeholder="3:30:00 or 4:58"></label>
-     <label>2nd half vs 1st %<input data-k="split" value="${esc(a.split)}" inputmode="decimal"></label></div>
+   <div class="g2"><label>Start wave<select data-k="wave">${WAVES.map(w=>`<option${w===a.wave?" selected":""}>${w}</option>`).join("")}</select></label>
+     <label>Goal time or pace<input data-k="goal" value="${esc(a.goal)}" inputmode="numeric" placeholder="3:30:00 or 4:58"></label></div>
+   <div class="slide"><div class="lab"><span>Pacing</span><b id="tl${i}">${tiltLabel(a)}</b></div>
+     <input type="range" data-k="tilt" min="-10" max="10" step="0.5" value="${esc(a.tilt||0)}" aria-label="Pacing from negative to positive split">
+     <div class="ends"><span>← Negative (faster finish)</span><span>Even</span><span>Positive (slower finish) →</span></div></div>
    <div class="out" id="out${i}"></div></div>`).join("");
   $("add").disabled=ATH.length>=6;recompute()}
+// Words for the pacing slider value
+function tiltLabel(a){if(a.custom)return"Custom splits";const t=parseFloat(a.tilt)||0;return t===0?"Even":(t<0?"Negative":"Positive")+` · last km ${Math.abs(t)}% ${t<0?"faster":"slower"} than first`}
 // Recompute every plan, fill the results and refresh the map
 function recompute(){
   store.set("vlc.ath",ATH);
@@ -173,19 +201,42 @@ function recompute(){
     const k25=p.st+p.tAt(25000),fin=p.st+p.total;
     const pill=(n,spare)=>{const cl=spare<0?"bad":spare<1800?"warn":"ok";return`<span class="pill ${cl}">${n} ${spare<0?"missed by "+hms(-spare):hms(spare)+" spare"}</span>`};
     el.innerHTML=`<div class="res" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div><b>${mss(p.avg)}</b><span>Avg /km</span></div><div><b>${hms(p.tAt(DIST/2))}</b><span>Half</span></div><div><b>${mss(p.p1)}</b><span>1st half /km</span></div><div><b>${mss(p.p2)}</b><span>2nd half /km</span></div></div>
+     <div style="display:flex;align-items:flex-end;gap:1px;height:26px;margin-top:8px" aria-hidden="true">${p.pace.slice(0,42).map(x=>{const lo=Math.min(...p.pace.slice(0,42)),hi=Math.max(...p.pace.slice(0,42));return`<div class="bar" style="flex:1;height:${hi>lo?30+70*(x-lo)/(hi-lo):60}%"></div>`}).join("")}</div>
      <div class="fin"><span class="note">km 25 at ${tod(k25)}</span><span><b>${hms(p.total)}</b> <span class="note">finish ≈ ${tod(fin)}</span></span></div>
      <div class="cut">${pill("km 25",KM25_CLOSE-k25)}${pill("5:30 limit",LIMIT-p.total)}${pill("Finish closes",FIN_CLOSE-fin)}</div>`});
+  ATH.forEach((a,i)=>{const l=$("tl"+i);if(l)l.textContent=tiltLabel(a)});
   renderFollow();renderCP();buildRunners();setT(T)}
 // Fill the camera-follow and checkpoint dropdowns
 function renderFollow(){const opts=ATH.map((a,i)=>`<option value="${i}">${esc(a.name||"Runner "+(i+1))}</option>`).join("");
   const f=$("follow"),fv=f.value;f.innerHTML=`<option value="-1">Free camera</option>`+opts.replace(/value="(\d+)">/g,'value="$1">Follow ');f.value=fv&&+fv<ATH.length?fv:"-1";
   const c=$("cpWho"),cv=c.value;c.innerHTML=opts;c.value=cv&&+cv<ATH.length?cv:"0"}
-// Fill the checkpoint table for the chosen runner
-function renderCP(){const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err){$("cp").innerHTML="";return}
-  const pts=[5,10,15,20,21.0975,25,30,35,40,42.195];
-  $("cp").innerHTML=pts.map(k=>{const t=p.tAt(k*1000);return`<tr><td>${k===21.0975?"Half":k===42.195?"Finish":k+" km"}</td><td>${k===21.0975?"21.1":k===42.195?"42.2":k}</td><td>${hms(t)}</td><td>${tod(p.st+t)}</td></tr>`}).join("")}
+// Current split length in the table (1, 5 or 10 km)
+let GRAN=5;
+// Group the 43 per-km segments into rows of GRAN km: [[label, first index, last index]]
+function groups(){const out=[];for(let a=0;a<42;a+=GRAN){const b=Math.min(a+GRAN,42);const last=b===42?42:b-1;out.push([b===42?`${a}–42.2`:`${a}–${b}`,a,last])}if(GRAN===1)out[out.length-1]=["41–42.2",41,42];return out}
+// Fill the editable splits table for the chosen runner
+function renderCP(){const i=+$("cpWho").value||0,p=PLANS[i];$("resetSplits").hidden=!(ATH[i]&&ATH[i].custom);if(!p||p.err){$("cp").innerHTML="";return}
+  let tot=0;$("cp").innerHTML=groups().map(([lab,a,b])=>{let km=0,t=0;for(let k=a;k<=b;k++){km+=SEGK[k];t+=p.pace[k]*SEGK[k]}tot+=t;
+    return`<tr data-a="${a}" data-b="${b}"><td>${lab} km</td><td><input class="ed" data-f="pace" value="${mss(t/km)}" inputmode="numeric" aria-label="Pace for ${lab} km"></td><td><input class="ed" data-f="split" value="${GRAN===1&&km<1?mss(t):km>=10?hms(t):mss(t)}" inputmode="numeric" aria-label="Split time for ${lab} km"></td><td>${hms(tot)}</td><td>${tod(p.st+tot)}</td></tr>`}).join("")}
+// Apply an edited pace or split time to every km in that row, turning on custom splits
+function editSplit(e){const tr=e.target.closest("tr");if(!tr)return;const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err)return;
+  const a=+tr.dataset.a,b=+tr.dataset.b;let km=0,old=0;for(let k=a;k<=b;k++){km+=SEGK[k];old+=p.pace[k]*SEGK[k]}
+  const v=parseT(e.target.value);let newT=e.target.dataset.f==="pace"?v*km:v;
+  if(!(newT>0)||newT/km<150||newT/km>1200){e.target.style.borderColor="var(--bad)";return}e.target.style.borderColor="";
+  const f=newT/old,pace=p.pace.slice();for(let k=a;k<=b;k++)pace[k]*=f;
+  ATH[i].custom=pace.map(x=>Math.round(x*10)/10);ATH[i].goal=hms(pace.reduce((s,x,k)=>s+x*SEGK[k],0));
+  const g=document.querySelector(`.ath[data-i="${i}"] input[data-k="goal"]`);if(g)g.value=ATH[i].goal;recompute()}
+// Commit a split edit when the field is left or Enter is pressed
+$("cp").addEventListener("change",editSplit);
+// Switch the table between 1, 5 and 10 km splits
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{GRAN=+b.dataset.g;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderCP()}));
+// Drop custom splits and go back to the slider shape
+$("resetSplits").addEventListener("click",()=>{const i=+$("cpWho").value||0;if(!ATH[i])return;ATH[i].custom=null;renderAths()});
 // Handle typing in any runner field
-$("aths").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest(".ath").dataset.i;ATH[i][k]=e.target.value;recompute()});
+$("aths").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest(".ath").dataset.i,a=ATH[i];
+  if(k==="goal"&&a.custom){const nt=goalTotal(e.target.value),ot=a.custom.reduce((s,x,j)=>s+x*SEGK[j],0);if(nt>2*3600&&nt<8*3600)a.custom=a.custom.map(x=>x*nt/ot)}
+  if(k==="tilt"&&a.custom){a.custom=null;const nt=goalTotal(a.goal);if(!(nt>0))a.goal="3:30:00"}
+  a[k]=e.target.value;recompute()});
 // Handle removing a runner
 $("aths").addEventListener("click",e=>{const d=e.target.dataset.del;if(d==null)return;ATH.splice(+d,1);renderAths()});
 // Add a new runner copied from the last one
