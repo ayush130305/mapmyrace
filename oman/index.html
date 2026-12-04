@@ -153,10 +153,10 @@ const PROF={};
 function samples(leg,n){const ys=leg.map(p=>p[3]);const sm=n?ys.map((_,i)=>{const w=ys.slice(Math.max(0,i-n),i+n+1).sort((a,b)=>a-b);return w[w.length>>1]}):ys;return leg.map((p,i)=>[p[2]/1000,sm[i]])}
 // Elevation at km on a sample list
 function elevAt(S,km){let i=0;while(i<S.length-1&&S[i+1][0]<km)i++;const a=S[i],b=S[Math.min(i+1,S.length-1)];const f=b[0]>a[0]?Math.max(0,Math.min(1,(km-a[0])/(b[0]-a[0]))):0;return a[1]+(b[1]-a[1])*f}
-// Metres gained and lost between two km marks on a sample list
-function gainLoss(S,k0,k1){let g=0,l=0,prev=elevAt(S,k0);for(const [k,e] of S){if(k<=k0||k>=k1)continue;const d=e-prev;d>0?g+=d:l-=d;prev=e}const d=elevAt(S,k1)-prev;d>0?g+=d:l-=d;return[g,l]}
+// Metres gained and lost (ignoring wiggles under 5 m, like Strava/Garmin) between two km marks on a sample list
+function gainLoss(S,k0,k1){const TH=5;let g=0,l=0,ref=elevAt(S,k0);const pts=S.filter(([k])=>k>k0&&k<k1).map(x=>x[1]).concat([elevAt(S,k1)]);for(const e of pts){if(e-ref>=TH){g+=e-ref;ref=e}else if(ref-e>=TH){l+=ref-e;ref=e}}return[g,l]}
 // Draw one profile chart and remember its scale for the athlete dots
-function drawProf(id,S,total,step){const W=368,H=96,T=12,B=16,es=S.map(x=>x[1]),lo=Math.floor(Math.min(...es)-2),hi=Math.ceil(Math.max(...es)+3);
+function drawProf(id,S,total,step){const W=368,H=96,T=12,B=16,es=S.map(x=>x[1]),lo=Math.min(0,Math.floor(Math.min(...es))),hi=Math.max(lo+100,Math.ceil(Math.max(...es)/10)*10+10);
   const X=k=>k/total*W,Y=e=>T+(1-(e-lo)/(hi-lo))*(H-T-B);PROF[id]={S,X,Y};
   const line=S.map(([k,e],i)=>(i?"L":"M")+X(k).toFixed(1)+","+Y(e).toFixed(1)).join("");let ticks="";for(let k=step;k<total-step/3;k+=step)ticks+=`<line x1="${X(k)}" x2="${X(k)}" y1="${T}" y2="${H-B}" stroke="var(--line)"/><text x="${X(k)}" y="${H-4}" text-anchor="middle">${Math.round(k)}</text>`;
   $(id).innerHTML=`${ticks}<path d="${line}L${W},${H-B}L0,${H-B}Z" fill="var(--soft)"/><path d="${line}" fill="none" stroke="var(--muted)" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text x="2" y="9">${hi} m</text><text x="2" y="${H-B-3}">${lo} m</text><g class="dots"></g>`;
