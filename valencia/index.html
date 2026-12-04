@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Valencia Marathon 2026 · Finish predictor & 3D race sim</title>
+<meta name="description" content="Enter your goal time or pace for the Valencia Marathon (6 Dec 2026). See your splits, finish time of day and cutoffs, then watch your race on the real course in 3D.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+/* Layout: map on the left, input/result panel on the right; stacks on phones */
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f4f6;
+  --swim:#2563eb;--bike:#ea580c;--run:#16a34a;--accent:#111827;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d10;--panel:#111418;--ink:#e5e7eb;--muted:#9ca3af;--line:#23272e;--soft:#171b20;
+  --swim:#60a5fa;--bike:#fb923c;--run:#4ade80;--accent:#e5e7eb;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24;color-scheme:dark}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--font);overflow:hidden}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr) 400px}
+#map{position:relative;min-width:0}
+.ov{position:absolute;left:12px;top:12px;z-index:2;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:min(420px,calc(100% - 24px))}
+.ov h1{font-size:16px;margin:0;letter-spacing:-.01em}.ov p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.legend{display:flex;gap:12px;margin-top:6px;font-size:11.5px;color:var(--muted)}.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.hud{position:absolute;left:12px;right:12px;bottom:12px;z-index:2;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:20px;min-width:92px}.clock small{display:block;font-size:10.5px;font-weight:500;color:var(--muted)}
+.hud input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto}
+.sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.eyebrow{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.btn{font:inherit;font-size:12px;font-weight:600;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}.btn.pri{background:var(--accent);color:var(--panel);border-color:var(--accent)}
+.btn.sm{padding:3px 8px;font-size:11px}
+input,select{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-width:0;width:100%}
+input:focus,select:focus,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label{display:grid;gap:3px;font-size:11px;color:var(--muted);font-weight:600}
+.ath{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.ath-h{display:flex;gap:8px;align-items:center;margin-bottom:8px}.ath-h input{font-weight:700}
+.sw{width:14px;height:14px;border-radius:50%;flex:none;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.leg{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:8px 0 4px}
+.leg.s{color:var(--swim)}.leg.b{color:var(--bike)}.leg.r{color:var(--run)}
+.res{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.res div{font-variant-numeric:tabular-nums}.res b{display:block;font-size:14px}.res span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.fin{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}.fin b{font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.cut{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.pill{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--soft);font-variant-numeric:tabular-nums}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
+th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
+.note{font-size:11.5px;color:var(--muted)}.msg{font-size:12px;color:var(--bad);margin-top:6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mk{font:700 11px var(--font);background:var(--panel);color:var(--ink);border:1.5px solid var(--k);border-radius:99px;padding:1px 7px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.2);transform:translateY(-14px)}
+.dotm{width:16px;height:16px;border-radius:50%;background:var(--k);border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 6px rgba(0,0,0,.35)}
+.nomap{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted)}
+@media (max-width:860px){body{overflow:auto}.app{display:block;height:auto}#map{height:62vh}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="map">
+    <div class="ov"><h1>Valencia Marathon · 6 Dec 2026</h1>
+      <p>42.195 km on the official course · City of Arts and Sciences</p>
+    </div>
+    <div class="hud">
+      <button class="btn pri" id="play" type="button">▶ Play</button>
+      <div class="clock" id="clock">8:15<small>race clock 0:00:00</small></div>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Race time">
+      <select id="speed" aria-label="Playback speed" style="width:auto"><option value="60">60×</option><option value="120">120×</option><option value="300" selected>300×</option><option value="600">600×</option></select>
+      <select id="follow" aria-label="Camera" style="width:auto"></select>
+    </div>
+  </div>
+  <aside>
+    <div class="sec">
+      <div class="eyebrow">Race rules 2026</div>
+      <div class="note">Waves start from 8:15 to 9:35 am. Each runner has 5 h 30 min from crossing the start line, the km 25 checkpoint closes at 12:57 pm and the finish closes at 3:15 pm.</div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="share" type="button">Copy share link</button><input id="start" type="hidden" value="8:15"></div>
+    </div>
+    <div class="sec">
+      <div class="eyebrow">Runners <button class="btn sm" id="add" type="button">+ Add runner</button></div>
+      <div id="aths"></div>
+    </div>
+    <div class="sec">
+      <div class="eyebrow">Checkpoints <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
+      <table><thead><tr><th>Point</th><th>Km</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
+    </div>
+    <div class="sec note">
+      Course from the official Valencia Marathon route. Split % sets how much slower (+) or faster (−) your second half is than your first, with the same finish time.
+      Everything stays in your browser.
+      Map © OpenStreetMap contributors, OpenFreeMap.
+    </div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+/* ---------- helpers ---------- */
+// Shortcut to look an element up by id
+const $=id=>document.getElementById(id);
+// Format seconds as h:mm:ss
+const hms=s=>{if(!isFinite(s))return"–";s=Math.max(0,Math.round(s));return Math.floor(s/3600)+":"+String(Math.floor(s%3600/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")};
+// Format seconds as m:ss
+const mss=s=>{if(!isFinite(s))return"–";s=Math.round(s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+// Format a time of day from seconds after midnight (wraps past midnight)
+const tod=s=>{if(!isFinite(s))return"–";s=Math.round(s)%86400;const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return(h%12||12)+":"+String(m).padStart(2,"0")+(h<12?" am":" pm")};
+// Parse "m:ss", "h:mm:ss" or a plain number into seconds (plain = minutes)
+function parseT(v){v=String(v).trim();if(!v)return NaN;if(/^\d+(\.\d+)?$/.test(v))return parseFloat(v)*60;const p=v.split(":").map(Number);if(p.some(isNaN))return NaN;return p.length===3?p[0]*3600+p[1]*60+p[2]:p[0]*60+p[1]}
+// Parse a wall-clock time like "6:30" into seconds after midnight
+function parseClock(v){const m=String(v).trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);if(!m)return NaN;let h=+m[1];if(m[3]&&/pm/i.test(m[3])&&h<12)h+=12;if(m[3]&&/am/i.test(m[3])&&h===12)h=0;return h*3600+(+m[2]||0)*60}
+// Safe localStorage wrapper (some browsers block storage)
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- course ---------- */
+// Official marathon distance in metres
+const DIST=42195;
+// Race-day rules: 5:30 limit per runner, km 25 closes 12:57 pm, finish closes 3:15 pm (seconds after midnight)
+const LIMIT=5.5*3600,KM25_CLOSE=12*3600+57*60,FIN_CLOSE=15*3600+15*60;
+// Wave start times offered in the dropdown (first 8:15, last 9:35)
+const WAVES=["8:15","8:25","8:35","8:45","8:55","9:05","9:15","9:25","9:35"];
+// Course geometry, filled in after course.json loads
+let C=null;
+// Build a cumulative-distance track scaled to the official distance: [lng,lat,d]
+function prepLeg(pts,official){const out=[[pts[0][1],pts[0][0],0]];let s=0;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];const dy=(b[0]-a[0])*110574,dx=(b[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180);s+=Math.hypot(dx,dy);out.push([b[1],b[0],s])}
+  const k=official/s;out.forEach(p=>p[2]*=k);return out}
+// Point on the course at distance d (metres): returns [lng,lat]
+function along(leg,d){d=Math.max(0,Math.min(d,leg[leg.length-1][2]));let lo=0,hi=leg.length-1;while(hi-lo>1){const m=(lo+hi)>>1;leg[m][2]<=d?lo=m:hi=m}
+  const a=leg[lo],b=leg[hi],f=b[2]>a[2]?(d-a[2])/(b[2]-a[2]):0;return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+
+/* ---------- runners ---------- */
+// Colours handed to runners in order
+const COLS=["#e11d48","#2563eb","#16a34a","#ca8a04","#7c3aed","#0891b2"];
+// Default inputs for a new runner
+const DEF={name:"You",wave:"8:15",goal:"3:30:00",split:"0"};
+// All runners on the page
+let ATH=[];
+// Load runners from the share link first, then this browser, else a default
+(function load(){try{if(location.hash.length>2){const a=JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(1)))));if(Array.isArray(a.a)&&a.a.length){ATH=a.a.slice(0,6);return}}}catch(e){}
+  const s=store.get("vlc.ath");ATH=Array.isArray(s)&&s.length?s:[Object.assign({},DEF)]})();
+// Work out one runner's race: goal can be a finish time (h:mm:ss) or a pace per km (m:ss)
+function plan(a){
+  const g=String(a.goal).trim(),parts=g.split(":").map(Number),x=parseFloat(a.split)||0,st=parseClock(a.wave);
+  if(parts.some(isNaN)||!g)return{err:"Goal should look like 3:30:00 (finish) or 4:58 (pace per km)"};
+  let total;if(parts.length===3)total=parts[0]*3600+parts[1]*60+parts[2];else if(parts.length===2&&parts[0]<15)total=(parts[0]*60+parts[1])*DIST/1000;else if(parts.length===2)total=parts[0]*3600+parts[1]*60;else return{err:"Goal should look like 3:30:00 or 4:58"};
+  if(!(total>2*3600&&total<8*3600))return{err:"That finish time looks off (between 2:00:00 and 8:00:00)"};
+  if(Math.abs(x)>15)return{err:"Split % should be between −15 and 15"};
+  if(!isFinite(st))return{err:"Pick a start wave"};
+  // second half is x % slower than the first, same total
+  const half=DIST/2000,p1=total/(half*(2+x/100)),p2=p1*(1+x/100);
+  const tAt=d=>d<=DIST/2?d/1000*p1:half*p1+(d-DIST/2)/1000*p2;
+  const dAt=t=>t<=half*p1?t/p1*1000:Math.min(DIST,DIST/2+(t-half*p1)/p2*1000);
+  return{total,p1,p2,tAt,dAt,st,avg:total/(DIST/1000)}}
+// Where a runner is at wall-clock time c (seconds after midnight)
+function posAt(p,c){const t=c-p.st;if(t<=0)return{ll:along(C.run,0),leg:"Waiting to start",d:0};if(t>=p.total)return{ll:along(C.run,DIST),leg:"Finished",d:DIST};const d=p.dAt(t);return{ll:along(C.run,d),leg:"km "+(d/1000).toFixed(1),d}}
+
+/* ---------- panel ---------- */
+// Escape text for safe HTML insertion
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Plans for the current runners
+let PLANS=[];
+// Draw the runner cards (inputs + results)
+function renderAths(){
+  $("aths").innerHTML=ATH.map((a,i)=>`<div class="ath" data-i="${i}">
+   <div class="ath-h"><span class="sw" style="background:${COLS[i]}"></span><input data-k="name" value="${esc(a.name)}" aria-label="Runner name" maxlength="24">
+     ${ATH.length>1?`<button class="btn sm" data-del="${i}" type="button" aria-label="Remove runner">✕</button>`:""}</div>
+   <div class="g3"><label>Start wave<select data-k="wave">${WAVES.map(w=>`<option${w===a.wave?" selected":""}>${w}</option>`).join("")}</select></label>
+     <label>Goal time or pace<input data-k="goal" value="${esc(a.goal)}" inputmode="numeric" placeholder="3:30:00 or 4:58"></label>
+     <label>2nd half vs 1st %<input data-k="split" value="${esc(a.split)}" inputmode="decimal"></label></div>
+   <div class="out" id="out${i}"></div></div>`).join("");
+  $("add").disabled=ATH.length>=6;recompute()}
+// Recompute every plan, fill the results and refresh the map
+function recompute(){
+  store.set("vlc.ath",ATH);
+  PLANS=ATH.map(a=>plan(a));
+  PLANS.forEach((p,i)=>{const el=$("out"+i);if(!el)return;if(p.err){el.innerHTML=`<div class="msg">${p.err}</div>`;return}
+    const k25=p.st+p.tAt(25000),fin=p.st+p.total;
+    const pill=(n,spare)=>{const cl=spare<0?"bad":spare<1800?"warn":"ok";return`<span class="pill ${cl}">${n} ${spare<0?"missed by "+hms(-spare):hms(spare)+" spare"}</span>`};
+    el.innerHTML=`<div class="res" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div><b>${mss(p.avg)}</b><span>Avg /km</span></div><div><b>${hms(p.tAt(DIST/2))}</b><span>Half</span></div><div><b>${mss(p.p1)}</b><span>1st half /km</span></div><div><b>${mss(p.p2)}</b><span>2nd half /km</span></div></div>
+     <div class="fin"><span class="note">km 25 at ${tod(k25)}</span><span><b>${hms(p.total)}</b> <span class="note">finish ≈ ${tod(fin)}</span></span></div>
+     <div class="cut">${pill("km 25",KM25_CLOSE-k25)}${pill("5:30 limit",LIMIT-p.total)}${pill("Finish closes",FIN_CLOSE-fin)}</div>`});
+  renderFollow();renderCP();buildRunners();setT(T)}
+// Fill the camera-follow and checkpoint dropdowns
+function renderFollow(){const opts=ATH.map((a,i)=>`<option value="${i}">${esc(a.name||"Runner "+(i+1))}</option>`).join("");
+  const f=$("follow"),fv=f.value;f.innerHTML=`<option value="-1">Free camera</option>`+opts.replace(/value="(\d+)">/g,'value="$1">Follow ');f.value=fv&&+fv<ATH.length?fv:"-1";
+  const c=$("cpWho"),cv=c.value;c.innerHTML=opts;c.value=cv&&+cv<ATH.length?cv:"0"}
+// Fill the checkpoint table for the chosen runner
+function renderCP(){const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err){$("cp").innerHTML="";return}
+  const pts=[5,10,15,20,21.0975,25,30,35,40,42.195];
+  $("cp").innerHTML=pts.map(k=>{const t=p.tAt(k*1000);return`<tr><td>${k===21.0975?"Half":k===42.195?"Finish":k+" km"}</td><td>${k===21.0975?"21.1":k===42.195?"42.2":k}</td><td>${hms(t)}</td><td>${tod(p.st+t)}</td></tr>`}).join("")}
+// Handle typing in any runner field
+$("aths").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest(".ath").dataset.i;ATH[i][k]=e.target.value;recompute()});
+// Handle removing a runner
+$("aths").addEventListener("click",e=>{const d=e.target.dataset.del;if(d==null)return;ATH.splice(+d,1);renderAths()});
+// Add a new runner copied from the last one
+$("add").addEventListener("click",()=>{if(ATH.length>=6)return;const b=Object.assign({},ATH[ATH.length-1]||DEF);b.name="Runner "+(ATH.length+1);ATH.push(b);renderAths()});
+// Re-render the checkpoint table for a different runner
+$("cpWho").addEventListener("change",renderCP);
+// Copy a link that carries every runner's inputs
+$("share").addEventListener("click",async()=>{const h=btoa(unescape(encodeURIComponent(JSON.stringify({a:ATH}))));const u=location.href.split("#")[0]+"#"+h;history.replaceState(null,"",u);
+  try{await navigator.clipboard.writeText(u);$("share").textContent="Copied ✓"}catch(e){$("share").textContent="Link in address bar"}setTimeout(()=>$("share").textContent="Copy share link",1800)});
+
+/* ---------- map ---------- */
+// The MapLibre map (null if it could not start)
+let map=null;
+// HTML markers for each runner dot
+let RUNNERS=[];
+// Current wall-clock time (seconds after midnight) and playback state
+const T0=8*3600+10*60;let T=T0,playing=false,last=0;
+// Timeline end: latest finish among valid plans, capped at finish closing
+const maxT=()=>Math.max(T0+3600,...PLANS.filter(p=>!p.err).map(p=>p.st+p.total))+300;
+// Create or replace the runner dot markers
+function buildRunners(){if(!map)return;RUNNERS.forEach(m=>m.remove());RUNNERS=ATH.map((a,i)=>{const el=document.createElement("div");el.className="dotm";el.style.setProperty("--k",COLS[i]);el.title=a.name;
+  return new maplibregl.Marker({element:el}).setLngLat(along(C.run,0)).addTo(map)})}
+// Move to clock time t and redraw everything that depends on it
+function setT(t){T=Math.max(T0,Math.min(t,maxT()));
+  $("clock").innerHTML=`${tod(T)}<small>since first wave ${hms(Math.max(0,T-(8*3600+15*60)))}</small>`;$("scrub").value=Math.round((T-T0)/(maxT()-T0)*1000);
+  PLANS.forEach((p,i)=>{if(p.err||!RUNNERS[i])return;const q=posAt(p,T);RUNNERS[i].setLngLat(q.ll);RUNNERS[i].getElement().title=`${ATH[i].name}: ${q.leg}`});
+  const f=+$("follow").value;if(map&&f>=0&&PLANS[f]&&!PLANS[f].err){const q=posAt(PLANS[f],T);map.easeTo({center:q.ll,duration:playing?0:600,zoom:Math.max(map.getZoom(),15)})}}
+// Animation loop for playback
+function tick(now){if(playing){const dt=(now-last)/1000;T+=dt*+$("speed").value;if(T>=maxT()){T=maxT();playing=false;$("play").textContent="▶ Play"}setT(T)}last=now;requestAnimationFrame(tick)}
+// Play / pause button
+$("play").addEventListener("click",()=>{if(T>=maxT())T=T0;playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play"});
+// Dragging the timeline
+$("scrub").addEventListener("input",e=>{setT(T0+e.target.value/1000*(maxT()-T0))});
+// Switching who the camera follows
+$("follow").addEventListener("change",()=>{const f=+$("follow").value;if(f<0)fitAll();else{map&&map.easeTo({pitch:60,zoom:16});setT(T)}});
+// Fit the whole course in view
+function fitAll(){if(!map)return;const b=new maplibregl.LngLatBounds();C.run.forEach(p=>b.extend([p[0],p[1]]));map.fitBounds(b,{padding:60,pitch:45,duration:800})}
+// Add a small text label on the map
+function label(ll,text,col){const el=document.createElement("div");el.className="mk";el.style.setProperty("--k",col);el.textContent=text;new maplibregl.Marker({element:el,anchor:"bottom"}).setLngLat(ll).addTo(map)}
+// Start the map and draw the course once the style loads
+function startMap(){
+  const noMap=()=>{map=null;$("map").insertAdjacentHTML("beforeend",'<div class="nomap">The 3D map could not start in this browser (it needs WebGL). The predictor on the right still works.</div>')};
+  if(!window.maplibregl)return noMap();
+  try{map=new maplibregl.Map({container:"map",style:"https://tiles.openfreemap.org/styles/liberty",center:[-0.365,39.474],zoom:12.6,pitch:50,bearing:-15,maxPitch:75,attributionControl:{compact:true}})}catch(e){return noMap()}
+  map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"top-right");
+  map.on("load",()=>{
+    const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    map.addSource("run",{type:"geojson",data:{type:"Feature",geometry:{type:"LineString",coordinates:C.run.map(p=>[p[0],p[1]])}}});
+    map.addLayer({id:"run-c",type:"line",source:"run",paint:{"line-color":"#fff","line-width":7,"line-opacity":.85},layout:{"line-join":"round","line-cap":"round"}});
+    map.addLayer({id:"run",type:"line",source:"run",paint:{"line-color":css("--bike"),"line-width":4.5},layout:{"line-join":"round","line-cap":"round"}});
+    for(let k=5;k<=40;k+=5)label(along(C.run,k*1000),k+" km",css("--bike"));
+    label(along(C.run,0),"Start · Plaça de la Marató",css("--run"));label(along(C.run,DIST),"Finish · City of Arts and Sciences",css("--run"));
+    buildRunners();setT(T)});}
+
+/* ---------- boot ---------- */
+fetch(new URL("course.json",location.pathname.endsWith("/")||/\.html$/.test(location.pathname)?location.href:location.href.split(/[?#]/)[0]+"/")).then(r=>r.json()).then(j=>{
+  C={run:prepLeg(j.run,DIST)};renderAths();startMap();requestAnimationFrame(tick)}).catch(e=>{document.body.insertAdjacentHTML("afterbegin",'<p style="padding:20px">Could not load the course data. Refresh to try again.</p>')});
+</script>
+</body>
+</html>

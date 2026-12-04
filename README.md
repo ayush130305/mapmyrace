@@ -7,6 +7,7 @@ A 3D, in-browser replay of the **IndianOil WNC Navy Half Marathon** course in Mu
 ## Pages
 
 - `/` – Navy Half Marathon 3D replay
+- `/valencia/` – Valencia Marathon 2026 finish predictor and 3D race sim (official route, start waves, km 25 / 5:30 / 3:15 pm cutoffs, up to 6 runners, share link)
 - `/oman/` – IRONMAN Oman 2026 finish predictor and 3D race sim (official course GPX, swim/bike/run inputs, cutoffs, up to 6 athletes, share link)
 
 ## What it does
