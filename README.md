@@ -4,6 +4,11 @@ A 3D, in-browser replay of the **IndianOil WNC Navy Half Marathon** course in Mu
 
 **Live page:** https://ayush130305.github.io/mapmyrace/
 
+## Pages
+
+- `/` – Navy Half Marathon 3D replay
+- `/oman/` – IRONMAN Oman 2026 finish predictor and 3D race sim (official course GPX, swim/bike/run inputs, cutoffs, up to 6 athletes, share link)
+
 ## What it does
 
 - **3D city map** of south Mumbai: buildings, roads, parks, trees, beaches and the sea, from OpenStreetMap. It has a day look and a night look that follow your system theme.
