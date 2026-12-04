@@ -42,6 +42,13 @@ label{display:grid;gap:3px;font-size:11px;color:var(--muted);font-weight:600}
 .res div{font-variant-numeric:tabular-nums}.res b{display:block;font-size:14px}.res span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .fin{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}.fin b{font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .cut{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.pill{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--soft);font-variant-numeric:tabular-nums}
+tr.done td{color:var(--muted)}tr.done td:first-child::before{content:"✓ ";color:var(--ok);font-weight:700}
+tr.now td{background:var(--soft)}tr.now td:first-child{font-weight:700;box-shadow:inset 3px 0 0 var(--accent)}
+.live{font-size:12px;margin-top:6px;padding:6px 8px;border-radius:7px;background:var(--soft);font-variant-numeric:tabular-nums}
+.prof{width:100%;height:96px;display:block}.prof text{font:10px var(--font);fill:var(--muted)}.plab{font-size:11px;font-weight:600;display:flex;justify-content:space-between;margin:6px 0 2px}
+.up{color:var(--warn)}.dn{color:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip{font-size:10.5px;padding:2px 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.hit{background:color-mix(in srgb,var(--ok) 16%,var(--panel));border-color:color-mix(in srgb,var(--ok) 45%,var(--line));color:var(--ink)}.chip.hit b{color:var(--ok)}.chip.nx{border-color:var(--accent);color:var(--ink)}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
@@ -77,12 +84,20 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
       </div>
     </div>
     <div class="sec">
+      <div class="eyebrow">Elevation</div>
+      <div class="plab"><span style="color:var(--bike)">Bike · 180 km</span><span class="note" id="bStats"></span></div>
+      <svg class="prof" id="profB" viewBox="0 0 368 96" preserveAspectRatio="none" role="img" aria-label="Bike elevation profile"></svg>
+      <div class="plab"><span style="color:var(--run)">Run · 4 laps</span><span class="note" id="rStats"></span></div>
+      <svg class="prof" id="profR" viewBox="0 0 368 96" preserveAspectRatio="none" role="img" aria-label="Run elevation profile"></svg>
+      <div class="note">The swim is flat, 2 laps off Qurum Beach.</div>
+    </div>
+    <div class="sec">
       <div class="eyebrow">Athletes <button class="btn sm" id="add" type="button">+ Add athlete</button></div>
       <div id="aths"></div>
     </div>
     <div class="sec">
       <div class="eyebrow">Checkpoints <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
-      <table><thead><tr><th>Point</th><th>Km</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
+      <table><thead><tr><th>Point</th><th>Km</th><th>Elev</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
     </div>
     <div class="sec note">
       Course from the official IRONMAN Oman GPX files. Bike time can be spread evenly or by terrain (slower on climbs, faster on descents, same average).
@@ -128,6 +143,21 @@ function along(leg,d){d=Math.max(0,Math.min(d,leg[leg.length-1][2]));let lo=0,hi
 // Per-segment time weights on the bike so climbs take longer (terrain mode)
 function bikeWeights(leg){const w=[];for(let i=1;i<leg.length;i++){const dd=leg[i][2]-leg[i-1][2];if(dd<=0){w.push(0);continue}
   const g=Math.max(-.08,Math.min(.1,(leg[i][3]-leg[i-1][3])/dd));const f=g>0?1+g*9:Math.max(.72,1+g*4.5);w.push(dd*f)}return w}
+
+// Elevation samples [km, m] for bike and run (run is median-smoothed: its GPX heights are noisy)
+const PROF={};
+// Make [km, m] samples from a prepared leg, optionally smoothing with a median of n
+function samples(leg,n){const ys=leg.map(p=>p[3]);const sm=n?ys.map((_,i)=>{const w=ys.slice(Math.max(0,i-n),i+n+1).sort((a,b)=>a-b);return w[w.length>>1]}):ys;return leg.map((p,i)=>[p[2]/1000,sm[i]])}
+// Elevation at km on a sample list
+function elevAt(S,km){let i=0;while(i<S.length-1&&S[i+1][0]<km)i++;const a=S[i],b=S[Math.min(i+1,S.length-1)];const f=b[0]>a[0]?Math.max(0,Math.min(1,(km-a[0])/(b[0]-a[0]))):0;return a[1]+(b[1]-a[1])*f}
+// Metres gained and lost between two km marks on a sample list
+function gainLoss(S,k0,k1){let g=0,l=0,prev=elevAt(S,k0);for(const [k,e] of S){if(k<=k0||k>=k1)continue;const d=e-prev;d>0?g+=d:l-=d;prev=e}const d=elevAt(S,k1)-prev;d>0?g+=d:l-=d;return[g,l]}
+// Draw one profile chart and remember its scale for the athlete dots
+function drawProf(id,S,total,step){const W=368,H=96,T=12,B=16,es=S.map(x=>x[1]),lo=Math.floor(Math.min(...es)-2),hi=Math.ceil(Math.max(...es)+3);
+  const X=k=>k/total*W,Y=e=>T+(1-(e-lo)/(hi-lo))*(H-T-B);PROF[id]={S,X,Y};
+  const line=S.map(([k,e],i)=>(i?"L":"M")+X(k).toFixed(1)+","+Y(e).toFixed(1)).join("");let ticks="";for(let k=step;k<total-step/3;k+=step)ticks+=`<line x1="${X(k)}" x2="${X(k)}" y1="${T}" y2="${H-B}" stroke="var(--line)"/><text x="${X(k)}" y="${H-4}" text-anchor="middle">${Math.round(k)}</text>`;
+  $(id).innerHTML=`${ticks}<path d="${line}L${W},${H-B}L0,${H-B}Z" fill="var(--soft)"/><path d="${line}" fill="none" stroke="var(--muted)" stroke-width="1.5" vector-effect="non-scaling-stroke"/><text x="2" y="9">${hi} m</text><text x="2" y="${H-B-3}">${lo} m</text><g class="dots"></g>`;
+  const [g,l]=gainLoss(S,0,total);return`+${Math.round(g)} m / −${Math.round(l)} m · ${Math.round(Math.min(...es))}–${Math.round(Math.max(...es))} m`}
 
 /* ---------- athletes ---------- */
 // Colours handed to athletes in order
@@ -182,7 +212,7 @@ function renderAths(){
    <div class="leg s">Swim</div><div class="g3"><label>Pace /100 m<input data-k="swim" value="${esc(a.swim)}" inputmode="numeric"></label><label>T1<input data-k="t1" value="${esc(a.t1)}" inputmode="numeric"></label><label>T2<input data-k="t2" value="${esc(a.t2)}" inputmode="numeric"></label></div>
    <div class="leg b">Bike</div><div class="g2"><label>Avg km/h or h:mm:ss<input data-k="bike" value="${esc(a.bike)}" inputmode="decimal"></label><label>Spread<select data-k="bmode"><option value="terrain"${a.bmode!=="even"?" selected":""}>By terrain</option><option value="even"${a.bmode==="even"?" selected":""}>Even</option></select></label></div>
    <div class="leg r">Run</div><div class="g2"><label>Pace /km (lap 1)<input data-k="run" value="${esc(a.run)}" inputmode="numeric"></label><label>Fade per lap %<input data-k="fade" value="${esc(a.fade)}" inputmode="decimal"></label></div>
-   <div class="out" id="out${i}"></div></div>`).join("");
+   <div class="out" id="out${i}"></div><div class="live" id="lv${i}"></div></div>`).join("");
   $("add").disabled=ATH.length>=6;recompute()}
 // Recompute every plan, fill the results and refresh the map
 function recompute(){
@@ -193,17 +223,26 @@ function recompute(){
     const cs=[["Swim",p.e.swim,CUT.swim],["Bike in",p.e.bike,CUT.bike],["Finish",p.fin,CUT.finish]].map(([n,t,c])=>{const m=c-t;const cl=m<0?"bad":m<1800?"warn":"ok";return`<span class="pill ${cl}">${n} ${m<0?"misses cutoff by "+hms(-m):hms(m)+" spare"}</span>`}).join("");
     el.innerHTML=`<div class="res"><div><b>${hms(p.T.swim)}</b><span>Swim</span></div><div><b>${mss(p.T.t1)}</b><span>T1</span></div><div><b>${hms(p.T.bike)}</b><span>Bike</span></div><div><b>${mss(p.T.t2)}</b><span>T2</span></div><div><b>${hms(p.T.run)}</b><span>Run</span></div></div>
      <div class="fin"><span class="note">${p.bikeAvg.toFixed(1)} km/h · run avg ${mss(p.runAvg)}/km</span><span><b>${hms(p.fin)}</b> <span class="note">finish ${isFinite(st)?"≈ "+tod(st+p.fin):""}</span></span></div><div class="cut">${cs}</div>`});
+  ["profB","profR"].forEach(id=>{const g=document.querySelector("#"+id+" .dots");if(g)g.innerHTML=ATH.map((a,i)=>`<circle data-i="${i}" r="4.5" fill="${COLS[i]}" stroke="#fff" stroke-width="1.5" cx="-10" cy="-10"/>`).join("")});
   renderFollow();renderCP();buildRunners();setT(T)}
 // Fill the camera-follow and checkpoint dropdowns
 function renderFollow(){const opts=ATH.map((a,i)=>`<option value="${i}">${esc(a.name||"Athlete "+(i+1))}</option>`).join("");
   const f=$("follow"),fv=f.value;f.innerHTML=`<option value="-1">Free camera</option>`+opts.replace(/<option/g,"<option").replace(/value="(\d+)">/g,'value="$1">Follow ');f.value=fv&&+fv<ATH.length?fv:"-1";
   const c=$("cpWho"),cv=c.value;c.innerHTML=opts;c.value=cv&&+cv<ATH.length?cv:"0"}
+// Checkpoints for one plan: [name, km label, race time, leg, km from, km to] (leg used for elevation)
+function cps(p){const r=[["Swim exit","3.8",p.e.swim,null],["T1 out","",p.e.t1,null]];
+  let prev=0;for(const km of[60,120,180]){let j=C.bike.findIndex(q=>q[2]>=km*1000);if(j<0)j=C.bike.length-1;r.push([km===180?"Bike in (T2)":"Bike "+km+" km",String(km),p.e.t1+p.bcum[j],"profB",prev,km]);prev=km}
+  r.push(["T2 out","",p.e.t2,null]);let c=p.e.t2;p.lapT.forEach((l,k)=>{c+=l;r.push([k===3?"Finish":"Run lap "+(k+1),(10.55*(k+1)).toFixed(1),c,"profR",10.55*k,Math.min(42.195,10.55*(k+1))])});return r}
 // Fill the checkpoint table for the chosen athlete
 function renderCP(){const i=+$("cpWho").value||0,p=PLANS[i],st=parseClock($("start").value);if(!p||p.err){$("cp").innerHTML="";return}
-  const rows=[["Swim exit","3.8",p.e.swim]];
-  for(const km of[60,120,180]){const d=km*1000;let j=C.bike.findIndex(q=>q[2]>=d);if(j<0)j=C.bike.length-1;rows.push([km===180?"Bike in (T2)":"Bike "+km+" km",String(km),p.e.t1+p.bcum[j]])}
-  let c=p.e.t2;p.lapT.forEach((l,k)=>{c+=l;rows.push([k===3?"Finish":"Run lap "+(k+1),(10.55*(k+1)).toFixed(1).replace("42.2","42.2"),c])});
-  $("cp").innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${hms(r[2])}</td><td>${isFinite(st)?tod(st+r[2]):"–"}</td></tr>`).join("")}
+  $("cp").innerHTML=cps(p).map(r=>{let el="";if(r[3]&&PROF[r[3]]){const [g,l]=gainLoss(PROF[r[3]].S,r[4],r[5]);el=`<span class="up">+${Math.round(g)}</span> <span class="dn">−${Math.round(l)}</span>`}
+    return`<tr data-end="${r[2]}"><td>${r[0]}</td><td>${r[1]}</td><td class="note">${el}</td><td>${hms(r[2])}</td><td>${isFinite(st)?tod(st+r[2]):"–"}</td></tr>`}).join("");markCP()}
+// Tick off checkpoints the selected athlete has passed and highlight the next one
+function markCP(){const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err)return;let now=null;
+  document.querySelectorAll("#cp tr").forEach(tr=>{const done=T>=+tr.dataset.end;tr.classList.toggle("done",done);const isNow=!done&&T>0&&!now;tr.classList.toggle("now",isNow);if(isNow)now=tr});
+  if(now&&(playing||scrubbing))now.scrollIntoView({block:"nearest"})}
+// True while the user drags the race clock
+let scrubbing=false;$("scrub").addEventListener("pointerdown",()=>scrubbing=true);addEventListener("pointerup",()=>scrubbing=false);
 // Handle typing in any athlete field
 $("aths").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest(".ath").dataset.i;ATH[i][k]=e.target.value;if(k==="name")renderFollow();recompute()});
 // Handle removing an athlete
@@ -233,7 +272,17 @@ function buildRunners(){if(!map)return;RUNNERS.forEach(m=>m.remove());RUNNERS=AT
 // Move to race time t and redraw everything that depends on it
 function setT(t){T=Math.max(0,Math.min(t,maxT()));const st=parseClock($("start").value);
   $("clock").innerHTML=`${isFinite(st)?tod(st+T):hms(T)}<small>race clock ${hms(T)}</small>`;$("scrub").value=Math.round(T/maxT()*1000);
-  PLANS.forEach((p,i)=>{if(p.err||!RUNNERS[i])return;const q=posAt(p,T);RUNNERS[i].setLngLat(q.ll);RUNNERS[i].getElement().title=`${ATH[i].name}: ${q.leg}`});
+  PLANS.forEach((p,i)=>{if(p.err)return;const q=posAt(p,T);if(RUNNERS[i]){RUNNERS[i].setLngLat(q.ll);RUNNERS[i].getElement().title=`${ATH[i].name}: ${q.leg}`}
+    // move this athlete's dot on the bike or run profile
+    ["profB","profR"].forEach(id=>{const c=document.querySelector(`#${id} circle[data-i="${i}"]`);if(!c||!PROF[id])return;const on=(id==="profB"&&q.leg==="Bike")||(id==="profR"&&q.leg.startsWith("Run"));
+      if(on){const km=q.d/1000;c.setAttribute("cx",PROF[id].X(km));c.setAttribute("cy",PROF[id].Y(elevAt(PROF[id].S,km)))}else{c.setAttribute("cx",-10)}});
+    const lv=$("lv"+i);if(!lv)return;const list=cps(p);let txt;
+    if(T<=0)txt="On the start line";else if(T>=p.fin)txt=`✓ Finished in ${hms(p.fin)}${isFinite(st)?" at "+tod(st+p.fin):""}`;
+    else{const nx=list.find(r=>r[2]>T);const elev=q.leg==="Bike"?" · "+Math.round(elevAt(PROF.profB.S,q.d/1000))+" m":q.leg.startsWith("Run")?" · "+Math.round(elevAt(PROF.profR.S,q.d/1000))+" m":"";
+      txt=`<b>${q.leg}${q.d?" · km "+(q.d/1000).toFixed(1):""}</b>${elev} · race time ${hms(T)} · next: ${nx[0].toLowerCase()} at ${isFinite(st)?tod(st+nx[2]):hms(nx[2])}`}
+    let nxs=false;const chips=list.filter(r=>!/^T[12] out/.test(r[0])).map(r=>{const hit=T>=r[2],isNx=!hit&&!nxs&&T>0;if(isNx)nxs=true;return`<span class="chip${hit?" hit":isNx?" nx":""}">${hit?"<b>✓</b> ":""}${r[0].replace("Bike in (T2)","T2").replace("Run lap ","Lap ")} ${isFinite(st)?tod(st+r[2]):hms(r[2])}</span>`}).join("");
+    lv.innerHTML=txt+`<div class="chips">${chips}</div>`});
+  markCP();
   const f=+$("follow").value;if(map&&f>=0&&PLANS[f]&&!PLANS[f].err){const q=posAt(PLANS[f],T);map.easeTo({center:q.ll,duration:playing?0:600,zoom:Math.max(map.getZoom(),14)})}}
 // Animation loop for playback
 function tick(now){if(playing){const dt=(now-last)/1000;T+=dt*+$("speed").value;if(T>=maxT()){T=maxT();playing=false;$("play").textContent="▶ Play"}setT(T)}last=now;requestAnimationFrame(tick)}
@@ -242,7 +291,7 @@ $("play").addEventListener("click",()=>{if(T>=maxT())T=0;playing=!playing;$("pla
 // Dragging the timeline
 $("scrub").addEventListener("input",e=>{setT(e.target.value/1000*maxT())});
 // Switching who the camera follows
-$("follow").addEventListener("change",()=>{const f=+$("follow").value;if(f<0)fitAll();else{map&&map.easeTo({pitch:60,zoom:15.5});setT(T)}});
+$("follow").addEventListener("change",()=>{const f=+$("follow").value;if(f>=0){$("cpWho").value=String(f);renderCP()}if(f<0)fitAll();else{map&&map.easeTo({pitch:60,zoom:15.5});setT(T)}});
 // Fit the whole course in view
 function fitAll(){if(!map)return;const b=new maplibregl.LngLatBounds();["swim","bike","run"].forEach(k=>C[k].forEach(p=>b.extend([p[0],p[1]])));map.fitBounds(b,{padding:60,pitch:45,duration:800})}
 // Add a small text label on the map
@@ -266,7 +315,7 @@ function startMap(){
 
 /* ---------- boot ---------- */
 fetch(new URL("course.json",location.pathname.endsWith("/")||/\.html$/.test(location.pathname)?location.href:location.href.split(/[?#]/)[0]+"/")).then(r=>r.json()).then(j=>{
-  C={swim:prepLeg(j.swim,OFFICIAL.swim),bike:prepLeg(j.bike,OFFICIAL.bike),run:prepLeg(j.run,OFFICIAL.run)};C.bw=bikeWeights(C.bike);
+  C={swim:prepLeg(j.swim,OFFICIAL.swim),bike:prepLeg(j.bike,OFFICIAL.bike),run:prepLeg(j.run,OFFICIAL.run)};C.bw=bikeWeights(C.bike);$("bStats").textContent=drawProf("profB",samples(C.bike,0),180,30);$("rStats").textContent=drawProf("profR",samples(C.run,3),42.195,10.55);
   renderAths();startMap();requestAnimationFrame(tick)}).catch(e=>{document.body.insertAdjacentHTML("afterbegin",'<p style="padding:20px">Could not load the course data. Refresh to try again.</p>')});
 </script>
 </body>
