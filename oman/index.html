@@ -49,6 +49,9 @@ tr.now td{background:var(--soft)}tr.now td:first-child{font-weight:700;box-shado
 .up{color:var(--warn)}.dn{color:var(--ok)}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip{font-size:10.5px;padding:2px 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
 .chip.hit{background:color-mix(in srgb,var(--ok) 16%,var(--panel));border-color:color-mix(in srgb,var(--ok) 45%,var(--line));color:var(--ink)}.chip.hit b{color:var(--ok)}.chip.nx{border-color:var(--accent);color:var(--ink)}
+.tbl{max-height:300px;overflow:auto;border:1px solid var(--soft);border-radius:8px}.tbl th{position:sticky;top:0;background:var(--panel);z-index:1}
+.sec.pin{position:sticky;top:0;z-index:3;background:var(--panel);box-shadow:0 1px 0 var(--line)}
+@media (max-width:860px){.sec.pin{position:static;box-shadow:none}}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
@@ -83,7 +86,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
         <label>Share these athletes<button class="btn" id="share" type="button">Copy link</button></label>
       </div>
     </div>
-    <div class="sec">
+    <div class="sec pin">
       <div class="eyebrow">Elevation</div>
       <div class="plab"><span style="color:var(--bike)">Bike · 180 km</span><span class="note" id="bStats"></span></div>
       <svg class="prof" id="profB" viewBox="0 0 368 96" preserveAspectRatio="none" role="img" aria-label="Bike elevation profile"></svg>
@@ -97,7 +100,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
     </div>
     <div class="sec">
       <div class="eyebrow">Checkpoints <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
-      <table><thead><tr><th>Point</th><th>Km</th><th>Elev</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
+      <div class="tbl" id="cpBox"><table><thead><tr><th>Point</th><th>Km</th><th>Elev</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table></div>
     </div>
     <div class="sec note">
       Course from the official IRONMAN Oman GPX files. Bike time can be spread evenly or by terrain (slower on climbs, faster on descents, same average).
@@ -240,7 +243,10 @@ function renderCP(){const i=+$("cpWho").value||0,p=PLANS[i],st=parseClock($("sta
 // Tick off checkpoints the selected athlete has passed and highlight the next one
 function markCP(){const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err)return;let now=null;
   document.querySelectorAll("#cp tr").forEach(tr=>{const done=T>=+tr.dataset.end;tr.classList.toggle("done",done);const isNow=!done&&T>0&&!now;tr.classList.toggle("now",isNow);if(isNow)now=tr});
-  if(now&&(playing||scrubbing))now.scrollIntoView({block:"nearest"})}
+  if(now&&(playing||scrubbing))scrollBox(now)}
+// Scroll the checkpoint box (only the box) so the current row is visible
+function scrollBox(tr){const box=$("cpBox");if(!box)return;const top=tr.offsetTop-box.querySelector("thead").offsetHeight,bot=tr.offsetTop+tr.offsetHeight;
+  if(top<box.scrollTop)box.scrollTop=top;else if(bot>box.scrollTop+box.clientHeight)box.scrollTop=bot-box.clientHeight}
 // True while the user drags the race clock
 let scrubbing=false;$("scrub").addEventListener("pointerdown",()=>scrubbing=true);addEventListener("pointerup",()=>scrubbing=false);
 // Handle typing in any athlete field

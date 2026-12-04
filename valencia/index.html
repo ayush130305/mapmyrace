@@ -54,6 +54,9 @@ tr.now td{background:var(--soft)}tr.now td:first-child{font-weight:700;box-shado
 .up{color:var(--warn)}.dn{color:var(--ok)}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip{font-size:10.5px;padding:2px 6px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums;transition:background .2s}
 .chip.hit{background:color-mix(in srgb,var(--ok) 16%,var(--panel));border-color:color-mix(in srgb,var(--ok) 45%,var(--line));color:var(--ink)}.chip.hit b{color:var(--ok)}.chip.nx{border-color:var(--accent);color:var(--ink)}
+.tbl{max-height:300px;overflow:auto;border:1px solid var(--soft);border-radius:8px}.tbl th{position:sticky;top:0;background:var(--panel);z-index:1}
+.sec.pin{position:sticky;top:0;z-index:3;background:var(--panel);box-shadow:0 1px 0 var(--line)}
+@media (max-width:860px){.sec.pin{position:static;box-shadow:none}}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
@@ -85,7 +88,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
       <div class="note">Waves start from 8:15 to 9:35 am. Each runner has 5 h 30 min from crossing the start line, the km 25 checkpoint closes at 12:57 pm and the finish closes at 3:15 pm.</div>
       <div class="row" style="margin-top:8px"><button class="btn" id="share" type="button">Copy share link</button><input id="start" type="hidden" value="8:15"></div>
     </div>
-    <div class="sec">
+    <div class="sec pin">
       <div class="eyebrow">Elevation <span class="note" id="elevStats" style="text-transform:none;letter-spacing:0"></span></div>
       <svg id="prof" viewBox="0 0 368 110" preserveAspectRatio="none" role="img" aria-label="Course elevation profile with runner positions"></svg>
     </div>
@@ -99,7 +102,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
         <div class="seg" role="group" aria-label="Split length"><button type="button" data-g="1" aria-pressed="false">1 km</button><button type="button" data-g="5" aria-pressed="true">5 km</button><button type="button" data-g="10" aria-pressed="false">10 km</button></div>
         <button class="btn sm" id="resetSplits" type="button" hidden>Reset to slider</button></div>
       <div class="note" id="splitNote" style="margin-bottom:6px">Type a new pace or split time in any row and the finish time updates. Drag or play the race clock to tick off checkpoints as they are reached.</div>
-      <table><thead><tr><th>Segment</th><th>Pace /km</th><th>Split</th><th>Elev</th><th>Total</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table>
+      <div class="tbl" id="cpBox"><table><thead><tr><th>Segment</th><th>Pace /km</th><th>Split</th><th>Elev</th><th>Total</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table></div>
     </div>
     <div class="sec note">
       Course from the official Valencia Marathon route. The pacing slider tilts every km from a negative split (faster finish) to a positive split (slower finish) while keeping your finish time.
@@ -308,7 +311,10 @@ function setT(t){T=Math.max(T0,Math.min(t,maxT()));
 // Tick off checkpoint rows the selected runner has passed and highlight the one they are in
 function markCP(){const i=+$("cpWho").value||0,p=PLANS[i];if(!p||p.err)return;const el=T-p.st;let now=null;
   document.querySelectorAll("#cp tr").forEach(tr=>{const end=+tr.dataset.end,start=end-(+tr.dataset.len||0);const done=el>=end;tr.classList.toggle("done",done);const isNow=!done&&el>0&&!now;tr.classList.toggle("now",isNow);if(isNow)now=tr});
-  if(now&&(playing||scrubbing)&&!document.activeElement.closest("#cp"))now.scrollIntoView({block:"nearest"})}
+  if(now&&(playing||scrubbing)&&!document.activeElement.closest("#cp"))scrollBox(now)}
+// Scroll the checkpoint box (only the box) so the current row is visible
+function scrollBox(tr){const box=$("cpBox");if(!box)return;const top=tr.offsetTop-box.querySelector("thead").offsetHeight,bot=tr.offsetTop+tr.offsetHeight;
+  if(top<box.scrollTop)box.scrollTop=top;else if(bot>box.scrollTop+box.clientHeight)box.scrollTop=bot-box.clientHeight}
 // True while the user is dragging the race clock
 let scrubbing=false;$("scrub").addEventListener("pointerdown",()=>scrubbing=true);addEventListener("pointerup",()=>scrubbing=false);
 // Animation loop for playback
