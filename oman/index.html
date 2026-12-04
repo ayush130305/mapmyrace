@@ -52,6 +52,17 @@ tr.now td{background:var(--soft)}tr.now td:first-child{font-weight:700;box-shado
 .tbl{max-height:300px;overflow:auto;border:1px solid var(--soft);border-radius:8px}.tbl th{position:sticky;top:0;background:var(--panel);z-index:1}
 .sec.pin{position:sticky;top:0;z-index:3;background:var(--panel);box-shadow:0 1px 0 var(--line)}
 @media (max-width:860px){.sec.pin{position:static;box-shadow:none}}
+/* Print sheet: hidden on screen, the only thing shown when printing */
+#printSheet{display:none}
+@page{size:A4;margin:12mm}
+@media print{html,body{height:auto;overflow:visible;background:#fff!important;color:#000!important}.app{display:none!important}#printSheet{display:block}
+  .ps{page-break-after:always;font:10pt/1.35 var(--font);color:#000}.ps:last-child{page-break-after:auto}
+  .ps h1{font-size:17pt;margin:0 0 2px;letter-spacing:-.01em}.ps .sub{color:#555;font-size:9.5pt;margin-bottom:10px}
+  .ps .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 10px}.ps .kpis div{border:1px solid #ccc;border-radius:6px;padding:5px 8px}.ps .kpis b{display:block;font-size:13pt}.ps .kpis span{font-size:8pt;color:#555;text-transform:uppercase;letter-spacing:.05em}
+  .ps h2{font-size:10.5pt;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.06em;color:#333}
+  .ps table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.ps th,.ps td{border-bottom:1px solid #ddd;padding:2.2px 5px;white-space:nowrap;text-align:right;font-size:9pt}.ps th:first-child,.ps td:first-child{text-align:left}
+  .ps th{font-size:7.5pt;color:#555;text-transform:uppercase;letter-spacing:.05em;border-bottom:1.5px solid #000}.ps tr.hl td{font-weight:700;background:#f2f2f2}
+  .ps .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ps .foot{margin-top:8px;font-size:8pt;color:#666}}
 .pill.ok{color:var(--ok)}.pill.bad{color:var(--bad);font-weight:700}.pill.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:5px 6px;border-bottom:1px solid var(--soft);text-align:right;font-size:12px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}th:first-child,td:first-child{text-align:left}
@@ -99,7 +110,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
       <div id="aths"></div>
     </div>
     <div class="sec">
-      <div class="eyebrow">Checkpoints <select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select></div>
+      <div class="eyebrow">Checkpoints <span class="row"><select id="cpWho" style="width:auto;font-size:12px;padding:3px 6px"></select><button class="btn sm pri" id="printBtn" type="button">Print / PDF</button></span></div>
       <div class="tbl" id="cpBox"><table><thead><tr><th>Point</th><th>Km</th><th>Elev</th><th>Race time</th><th>Clock</th></tr></thead><tbody id="cp"></tbody></table></div>
     </div>
     <div class="sec note">
@@ -110,6 +121,7 @@ th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06
   </aside>
 </div>
 
+<div id="printSheet" aria-hidden="true"></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 /* ---------- helpers ---------- */
@@ -262,6 +274,31 @@ $("cpWho").addEventListener("change",renderCP);
 // Copy a link that carries every athlete's inputs
 $("share").addEventListener("click",async()=>{const h=btoa(unescape(encodeURIComponent(JSON.stringify({a:ATH,s:$("start").value}))));const u=location.href.split("#")[0]+"#"+h;history.replaceState(null,"",u);
   try{await navigator.clipboard.writeText(u);$("share").textContent="Copied ✓"}catch(e){$("share").textContent="Link in address bar"}setTimeout(()=>$("share").textContent="Copy link",1800)});
+
+/* ---------- print ---------- */
+// Build one A4 race sheet per athlete and open the print dialog (Save as PDF)
+function printSheets(){const st=parseClock($("start").value),ck=t=>isFinite(st)?tod(st+t):"–";
+  const sheets=ATH.map((a,i)=>{const p=PLANS[i];if(!p||p.err)return"";
+    const legs=[["Swim 3.8 km",p.T.swim,p.e.swim,`${esc(a.swim)}/100 m`],["T1",p.T.t1,p.e.t1,""],["Bike 180 km",p.T.bike,p.e.bike,`${p.bikeAvg.toFixed(1)} km/h · ${a.bmode==="even"?"even":"by terrain"}`],["T2",p.T.t2,p.e.t2,""],["Run 42.2 km",p.T.run,p.e.run,`${mss(p.runAvg)}/km avg · ${esc(a.fade||0)}% fade per lap`]]
+      .map(r=>`<tr${/Swim|Bike|Run/.test(r[0])?' class="hl"':""}><td>${r[0]}</td><td>${hms(r[1])}</td><td>${hms(r[2])}</td><td>${ck(r[2])}</td><td style="text-align:left">${r[3]}</td></tr>`).join("");
+    // bike: time at every 20 km
+    let bk="";for(let km=20;km<=180;km+=20){let j=C.bike.findIndex(q=>q[2]>=km*1000);if(j<0)j=C.bike.length-1;const prevJ=km===20?0:C.bike.findIndex(q=>q[2]>=(km-20)*1000);const seg=p.bcum[j]-p.bcum[Math.max(0,prevJ)];const [g,l]=gainLoss(PROF.profB.S,km-20,km);
+      bk+=`<tr><td>${km-20}–${km}</td><td>${(20/(seg/3600)).toFixed(1)}</td><td>${hms(seg)}</td><td>${hms(p.e.t1+p.bcum[j])}</td><td>${ck(p.e.t1+p.bcum[j])}</td><td>+${Math.round(g)} −${Math.round(l)}</td></tr>`}
+    // run: every 5 km plus lap ends
+    const runAt=d=>{let t=0,rem=d;for(let k=0;k<4;k++){const L=OFFICIAL.run/4;if(rem<=L)return t+p.lapT[k]*rem/L;t+=p.lapT[k];rem-=L}return t};
+    let rn="";[5,10,10.55,15,20,21.1,25,30,31.65,35,40,42.195].forEach((km,ix,arr)=>{const t=runAt(km*1000),prev=ix?runAt(arr[ix-1]*1000):0;const lap=[10.55,21.1,31.65].includes(km);
+      rn+=`<tr${lap||km===42.195?' class="hl"':""}><td>${km===42.195?"Finish":lap?"Lap "+([10.55,21.1,31.65].indexOf(km)+1)+" end ("+km+" km)":km+" km"}</td><td>${mss((t-prev)/((km-(ix?arr[ix-1]:0))))}</td><td>${hms(t)}</td><td>${hms(p.e.t2+t)}</td><td>${ck(p.e.t2+t)}</td></tr>`});
+    const cut=[["Swim",p.e.swim,CUT.swim],["Bike in",p.e.bike,CUT.bike],["Finish",p.fin,CUT.finish]].map(([n,t,c])=>`${n}: ${c-t<0?"MISSES by "+hms(t-c):hms(c-t)+" spare"}`).join(" · ");
+    return`<section class="ps"><h1>${esc(a.name||"Athlete "+(i+1))} · IRONMAN Oman 2026</h1>
+      <div class="sub">Saturday 5 December 2026 · Muscat · swim start ${esc($("start").value)}</div>
+      <div class="kpis"><div><b>${hms(p.fin)}</b><span>Finish time</span></div><div><b>${ck(p.fin)}</b><span>Finish clock time</span></div><div><b>${p.bikeAvg.toFixed(1)} km/h</b><span>Bike average</span></div><div><b>${mss(p.runAvg)}/km</b><span>Run average</span></div></div>
+      <h2>Race plan</h2><table><thead><tr><th>Leg</th><th>Time</th><th>Race clock</th><th>Clock</th><th style="text-align:left">Target</th></tr></thead><tbody>${legs}</tbody></table>
+      <div class="cols"><div><h2>Bike · every 20 km</h2><table><thead><tr><th>Km</th><th>km/h</th><th>Split</th><th>Race clock</th><th>Clock</th><th>Elev</th></tr></thead><tbody>${bk}</tbody></table></div>
+      <div><h2>Run · 4 laps</h2><table><thead><tr><th>Point</th><th>Pace</th><th>Run time</th><th>Race clock</th><th>Clock</th></tr></thead><tbody>${rn}</tbody></table></div></div>
+      <div class="foot">Cutoffs from your own start (swim 2:20 · swim+bike 10:30 · finish 17:00): ${cut}. Bike climbing counts rises over 5 m. Made with mapmyrace.vercel.app/oman</div></section>`}).join("");
+  $("printSheet").innerHTML=sheets||"<p>Fix the highlighted inputs first.</p>";window.print()}
+// Print button
+$("printBtn").addEventListener("click",printSheets);
 
 /* ---------- map ---------- */
 // The MapLibre map (null if WebGL is unavailable)
